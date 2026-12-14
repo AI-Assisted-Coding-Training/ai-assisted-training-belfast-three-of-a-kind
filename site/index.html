@@ -3,102 +3,52 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Coming Soon</title>
+  <title>Planning Poker</title>
   <style>
     * { box-sizing: border-box; }
 
-    html, body {
+    body {
       margin: 0;
-      height: 100%;
-      overflow: hidden;
+      min-height: 100vh;
       font-family: "Comic Sans MS", "Chalkboard SE", cursive, sans-serif;
-      background: linear-gradient(135deg, #ff6ec4, #7873f5, #4ade80, #facc15);
-      background-size: 400% 400%;
-      animation: wobbleBg 6s ease infinite;
-    }
-
-    @keyframes wobbleBg {
-      0% { background-position: 0% 50%; }
-      50% { background-position: 100% 50%; }
-      100% { background-position: 0% 50%; }
-    }
-
-    h1 {
-      position: absolute;
-      top: 8vh;
-      left: 50%;
-      transform: translateX(-50%);
-      margin: 0;
-      font-size: clamp(2.5rem, 9vw, 6rem);
-      color: #fff;
-      text-shadow: 4px 4px 0 #000, -2px -2px 0 #ff0;
-      white-space: nowrap;
-      animation: jitter 0.3s steps(2) infinite;
-    }
-
-    @keyframes jitter {
-      0% { transform: translateX(-50%) rotate(-1deg); }
-      50% { transform: translateX(-50%) rotate(1deg); }
-    }
-
-    .insult {
-      position: absolute;
-      pointer-events: none;
-      font-size: 1.1rem;
+      background: #fde68a;
       color: #111;
-      background: #fff8;
-      border: 2px dashed #111;
-      border-radius: 12px;
-      padding: 4px 10px;
-      white-space: nowrap;
-      animation: float 6s ease-in-out infinite;
-    }
-
-    @keyframes float {
-      0%, 100% { transform: translate(0, 0) rotate(-4deg); }
-      50% { transform: translate(20px, -25px) rotate(4deg); }
-    }
-
-    .panel {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      transform: translate(-50%, -50%);
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 18px;
+      padding: 24px 12px;
+    }
+
+    h1 { margin: 0 0 20px; font-size: clamp(2rem, 6vw, 3.5rem); text-shadow: 3px 3px 0 #fff; }
+    h2 { margin: 0; }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
       background: #fff;
       border: 4px solid #000;
       border-radius: 16px;
-      padding: 28px 32px;
-      width: min(92vw, 420px);
+      padding: 24px;
+      width: min(94vw, 520px);
       box-shadow: 8px 8px 0 #000;
     }
 
-    .panel p {
-      margin: 0;
-      font-size: 1.1rem;
-      text-align: center;
-    }
+    .panel p { margin: 0; }
+    .row { display: flex; gap: 10px; }
+    .row input { flex: 1; min-width: 0; }
+    .hidden { display: none !important; }
+    .muted { color: #555; font-size: 0.9rem; }
+    .divider { text-align: center; font-weight: bold; }
 
-    .notify-row {
-      display: flex;
-      gap: 10px;
-      width: 100%;
-    }
-
-    .notify-row input {
-      flex: 1;
-      min-width: 0;
+    input[type="text"] {
       padding: 10px;
       font: inherit;
       border: 3px solid #000;
       border-radius: 8px;
     }
 
-    #notify {
-      position: relative;
+    button {
       padding: 10px 16px;
       font: inherit;
       font-weight: bold;
@@ -108,157 +58,453 @@
       cursor: pointer;
     }
 
-    .slider-track {
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.secondary { background: #e5e7eb; }
+
+    .room-code { font-family: monospace; font-size: 1.3rem; background: #e0f2fe; padding: 2px 8px; border-radius: 6px; }
+    .share-link { word-break: break-all; font-size: 0.85rem; }
+
+    #players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    #players li { display: flex; justify-content: space-between; border: 2px solid #000; border-radius: 8px; padding: 6px 10px; }
+    #players li.me { background: #dcfce7; }
+
+    /* The vote slider runs backwards (? on the left, 0 on the right) and only says its value on the thumb. */
+    .vote-track {
       position: relative;
-      width: 100%;
-      height: 46px;
+      height: 50px;
       background: repeating-linear-gradient(90deg, #ddd 0 10px, #bbb 10px 20px);
       border: 3px solid #000;
-      border-radius: 23px;
-      overflow: hidden;
+      border-radius: 25px;
       user-select: none;
-    }
-
-    .slider-thumb {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 46px;
-      height: 40px;
-      background: #f472b6;
-      border: 3px solid #000;
-      border-radius: 50%;
-      cursor: grab;
       touch-action: none;
     }
 
-    .slider-label {
+    .vote-thumb {
       position: absolute;
-      inset: 0;
+      top: 1px;
+      left: 0;
+      width: 44px;
+      height: 42px;
       display: flex;
       align-items: center;
       justify-content: center;
       font-weight: bold;
-      pointer-events: none;
-    }
-
-    #sliderResult {
-      min-height: 1.4em;
-      margin: 0;
-      font-weight: bold;
-    }
-
-    #closeFake {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      width: 32px;
-      height: 32px;
-      border: 2px solid #000;
+      background: #f472b6;
+      border: 3px solid #000;
       border-radius: 50%;
-      background: #f87171;
-      font-weight: bold;
-      cursor: pointer;
-      transition: transform 0.1s;
+      cursor: grab;
+      transition: left 0.15s;
     }
+
+    .vote-track.dragging .vote-thumb { transition: none; cursor: grabbing; }
+    .vote-track.locked { opacity: 0.45; pointer-events: none; }
+
+    #status {
+      margin-bottom: 16px;
+      padding: 10px 16px;
+      background: #fff;
+      border: 3px dashed #000;
+      border-radius: 10px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 90vw;
+      padding: 12px 18px;
+      background: #f87171;
+      border: 3px solid #000;
+      border-radius: 10px;
+      font-weight: bold;
+      box-shadow: 4px 4px 0 #000;
+      z-index: 20;
+    }
+
+    #results {
+      position: fixed;
+      inset: 0;
+      background: #0008;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+
+    #results table { border-collapse: collapse; width: 100%; }
+    #results td { border-bottom: 2px solid #000; padding: 6px; }
+    #results td:last-child { text-align: right; font-weight: bold; font-size: 1.2rem; }
   </style>
 </head>
 <body>
-  <h1>Coming Soon</h1>
+  <h1>Planning Poker</h1>
 
-  <div class="panel" id="panel">
-    <button id="closeFake" type="button" aria-label="Close">X</button>
-    <p>Sign up to be notified. We will not notify you.</p>
-
-    <div class="notify-row">
-      <input id="email" type="text" placeholder="your@email.here" aria-label="Email">
-      <button id="notify" type="button">Notify me</button>
-    </div>
-
-    <div class="slider-track" id="sliderTrack">
-      <span class="slider-label">Slide to submit</span>
-      <div class="slider-thumb" id="sliderThumb"></div>
-    </div>
-    <p id="sliderResult" aria-live="polite"></p>
+  <div id="status" class="hidden" role="status">
+    <span id="statusText"></span>
+    <button id="rejoin" type="button" class="hidden">Rejoin</button>
   </div>
 
+  <section class="panel" id="homeScreen">
+    <button id="createRoom" type="button">Create a room</button>
+    <p class="divider">or</p>
+    <div class="row">
+      <input id="joinCode" type="text" placeholder="room code, e.g. xk29-4plm" aria-label="Room code">
+      <button id="joinRoom" type="button">Join</button>
+    </div>
+  </section>
+
+  <section class="panel hidden" id="nameScreen">
+    <p>Room <span class="room-code" id="nameRoomCode"></span></p>
+    <div class="row">
+      <input id="nameInput" type="text" placeholder="your name" aria-label="Your name">
+      <button id="enterRoom" type="button">Enter</button>
+    </div>
+  </section>
+
+  <section class="panel hidden" id="roomScreen">
+    <div>
+      <p>Room <span class="room-code" id="roomCode"></span></p>
+      <p class="muted share-link">Share: <span id="shareLink"></span></p>
+    </div>
+
+    <ul id="players" aria-live="polite"></ul>
+
+    <div>
+      <p><strong>Your vote</strong> <span class="muted">(drag it, it's backwards, deal with it)</span></p>
+      <div class="vote-track" id="voteTrack">
+        <div class="vote-thumb" id="voteThumb" tabindex="0" role="slider" aria-label="Vote"></div>
+      </div>
+    </div>
+    <div class="row">
+      <button id="submitVote" type="button">Submit vote</button>
+      <p id="myVote" class="muted" style="align-self:center"></p>
+    </div>
+
+    <div class="row hidden" id="hostControls">
+      <button id="reveal" type="button">Reveal votes</button>
+      <button id="reset" type="button" class="secondary">Reset</button>
+    </div>
+  </section>
+
+  <div id="results" class="hidden" role="dialog" aria-modal="true" aria-labelledby="resultsTitle">
+    <div class="panel">
+      <h2 id="resultsTitle">The verdict</h2>
+      <p id="resultsEmpty" class="hidden">Nobody voted. Inspiring teamwork, really.</p>
+      <table><tbody id="resultsBody"></tbody></table>
+      <p class="muted">Voting is locked until the Host resets.</p>
+      <button id="resetFromResults" type="button" class="hidden">Reset for a new round</button>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden" role="alert"></div>
+
   <script>
-    const insults = [
-      "you smell", "your socks are mismatched", "your face is a potato",
-      "you chew with your mouth open", "your haircut is a crime",
-      "you run like a duck", "nobody likes your shoes", "you are a soggy biscuit",
-      "śmierdzisz", "jesteś mokrym kapciem", "jesteś ogórkiem",
-      "masz brzydkie skarpety", "pachniesz jak mokry pies", "jesteś kluchą",
-      "twoje kapcie są śmieszne", "wyglądasz jak ziemniak"
-    ];
+    const WS_URL = "wss://planning-poker-backend-ymq7.onrender.com/ws";
+    const DECK = "fibonacci";
+    const CARDS = ["?", "21", "13", "8", "5", "3", "2", "1", "0"];
+    const ROOM_PATTERN = /^[a-z0-9]{4,32}(-[a-z0-9]{4,32})*$/;
+    const WAKE_DELAY_MS = 3000;
+    const RECONNECT_DELAY_MS = 2000;
 
-    const randomBetween = (min, max) => Math.random() * (max - min) + min;
+    const $ = (id) => document.getElementById(id);
 
-    function spawnInsults() {
-      insults.forEach((text) => {
-        const el = document.createElement("span");
-        el.className = "insult";
-        el.textContent = text;
-        el.style.left = `${randomBetween(0, 85)}vw`;
-        el.style.top = `${randomBetween(5, 90)}vh`;
-        el.style.animationDuration = `${randomBetween(4, 9)}s`;
-        el.style.animationDelay = `${randomBetween(0, 4)}s`;
-        document.body.appendChild(el);
-      });
+    const session = {
+      room: null,
+      name: null,
+      ws: null,
+      myId: null,
+      state: null,
+      opened: false,
+      wakeTimer: null,
+      myLastVote: null,
+    };
+
+    let selectedIndex = Math.floor(CARDS.length / 2);
+    let toastTimer = null;
+
+    const isValidRoom = (code) => code.length <= 128 && ROOM_PATTERN.test(code);
+
+    function randomSegment() {
+      const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+      const bytes = crypto.getRandomValues(new Uint8Array(4));
+      return Array.from(bytes, (b) => chars[b % chars.length]).join("");
     }
 
-    const panel = document.getElementById("panel");
-    const notify = document.getElementById("notify");
-    const closeFake = document.getElementById("closeFake");
-    const sliderTrack = document.getElementById("sliderTrack");
-    const sliderThumb = document.getElementById("sliderThumb");
-    const sliderResult = document.getElementById("sliderResult");
+    function showScreen(name) {
+      ["homeScreen", "nameScreen", "roomScreen"].forEach((id) => $(id).classList.toggle("hidden", id !== name));
+    }
 
-    // The notify button dodges the pointer. It moves inside the panel, so it stays clickable only by accident.
-    notify.addEventListener("mouseenter", () => {
-      const max = panel.clientWidth - notify.offsetWidth - 40;
-      notify.style.position = "relative";
-      notify.style.left = `${randomBetween(-max / 2, max / 2)}px`;
-      notify.style.top = `${randomBetween(-20, 20)}px`;
+    function toast(text) {
+      $("toast").textContent = text;
+      $("toast").classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $("toast").classList.add("hidden"), 6000);
+    }
+
+    function setStatus(text, { rejoin = false } = {}) {
+      $("status").classList.toggle("hidden", !text);
+      $("statusText").textContent = text || "";
+      $("rejoin").classList.toggle("hidden", !rejoin);
+    }
+
+    function shareUrl(room) {
+      const url = new URL(location.href);
+      url.search = `?room=${room}`;
+      url.hash = "";
+      return url.toString();
+    }
+
+    function goToNameEntry(room) {
+      session.room = room;
+      history.replaceState(null, "", shareUrl(room));
+      $("nameRoomCode").textContent = room;
+      showScreen("nameScreen");
+      $("nameInput").focus();
+    }
+
+    // ---------- Connection ----------
+
+    function connect() {
+      if (session.ws) {
+        session.ws.onclose = null;
+        session.ws.close();
+      }
+      session.myId = null;
+      session.state = null;
+      session.opened = false;
+      session.myLastVote = null;
+
+      const params = new URLSearchParams({ room: session.room, name: session.name, deck: DECK });
+      const ws = new WebSocket(`${WS_URL}?${params}`);
+      session.ws = ws;
+
+      clearTimeout(session.wakeTimer);
+      session.wakeTimer = setTimeout(() => {
+        setStatus("Waking up the server… it's slow, a bit like you. Hang on.");
+      }, WAKE_DELAY_MS);
+
+      ws.onopen = () => { session.opened = true; };
+      ws.onmessage = (event) => handleMessage(event.data);
+      ws.onclose = (event) => handleClose(event);
+    }
+
+    function send(message) {
+      if (session.ws && session.ws.readyState === WebSocket.OPEN) {
+        session.ws.send(JSON.stringify(message));
+      } else {
+        toast("You're not connected, you absolute pebble. Wait for the reconnect or hit Rejoin.");
+      }
+    }
+
+    function handleMessage(raw) {
+      let message;
+      try { message = JSON.parse(raw); } catch { return; }
+
+      if (message.type === "welcome") {
+        session.myId = message.userId;
+      } else if (message.type === "state") {
+        clearTimeout(session.wakeTimer);
+        setStatus("");
+        if (session.state && session.state.revealed && !message.revealed) session.myLastVote = null;
+        session.state = message;
+        showScreen("roomScreen");
+        render();
+      } else if (message.type === "error") {
+        toast(insultFor(message.message));
+      }
+    }
+
+    function handleClose(event) {
+      clearTimeout(session.wakeTimer);
+      session.ws = null;
+      session.state = null;
+      render();
+
+      if (event.code === 1001) {
+        setStatus("The server went for a nap, much like your brain. Reconnecting as a fresh player…");
+        setTimeout(connect, RECONNECT_DELAY_MS);
+      } else if (!session.opened) {
+        setStatus("");
+        showScreen("nameScreen");
+        toast("Couldn't get in, you muppet. The room might be full (50 max) or the server is unhappy. Try again in a moment.");
+      } else {
+        setStatus("Lost the connection. Probably something you did. Rejoin to carry on as a new player.", { rejoin: true });
+      }
+    }
+
+    function insultFor(serverMessage) {
+      const map = {
+        "Only the host can reveal votes": "Nice try, peasant. Only the Host can reveal votes.",
+        "Only the host can reset votes": "Who made you boss? Only the Host can reset votes.",
+        "Voting is locked until reset": "Too late, slowpoke. Voting is locked until the Host resets.",
+        "Votes are already revealed": "They're already revealed, goldfish brain. Look at the results.",
+        "Votes are already reset": "It's already reset, you eager bean. Get people voting first.",
+        "Rate limit exceeded": "Calm down, button masher. Wait a moment and try again.",
+      };
+      return map[serverMessage] || `Something went wrong ("${serverMessage}"). Probably your fault. Try again.`;
+    }
+
+    // ---------- Rendering ----------
+
+    function render() {
+      const state = session.state;
+      const connected = Boolean(state);
+      const isHost = connected && state.hostId === session.myId;
+
+      if (!track.classList.contains("dragging")) setSelected(selectedIndex);
+
+      $("roomCode").textContent = session.room || "";
+      $("shareLink").textContent = session.room ? shareUrl(session.room) : "";
+
+      const list = $("players");
+      list.replaceChildren();
+      (connected ? state.users : []).forEach((user) => {
+        const li = document.createElement("li");
+        if (user.id === session.myId) li.classList.add("me");
+        const name = document.createElement("span");
+        name.textContent = `${user.id === state.hostId ? "👑 " : ""}${user.name}${user.id === session.myId ? " (you)" : ""}`;
+        const voted = document.createElement("span");
+        voted.textContent = user.hasVoted ? "✅ voted" : "🤔 thinking";
+        li.append(name, voted);
+        list.append(li);
+      });
+
+      const locked = !connected || state.revealed;
+      $("voteTrack").classList.toggle("locked", locked);
+      $("submitVote").disabled = locked;
+      $("myVote").textContent = session.myLastVote ? `You voted ${session.myLastVote}` : "";
+
+      $("hostControls").classList.toggle("hidden", !isHost);
+      $("reveal").disabled = !connected || state.revealed;
+      $("reset").disabled = !connected;
+      $("resetFromResults").classList.toggle("hidden", !isHost);
+
+      renderResults(connected && state.revealed ? state : null);
+    }
+
+    function renderResults(state) {
+      $("results").classList.toggle("hidden", !state);
+      if (!state) return;
+      const body = $("resultsBody");
+      body.replaceChildren();
+      state.users.forEach((user) => {
+        const row = document.createElement("tr");
+        const name = document.createElement("td");
+        name.textContent = user.name;
+        const vote = document.createElement("td");
+        vote.textContent = state.votes[user.id] ?? "—";
+        row.append(name, vote);
+        body.append(row);
+      });
+      $("resultsEmpty").classList.toggle("hidden", Object.keys(state.votes).length > 0);
+    }
+
+    // ---------- Vote slider ----------
+
+    const track = $("voteTrack");
+    const thumb = $("voteThumb");
+
+    function maxThumbLeft() {
+      return track.clientWidth - thumb.offsetWidth - 2;
+    }
+
+    function setSelected(index) {
+      selectedIndex = Math.min(Math.max(index, 0), CARDS.length - 1);
+      thumb.textContent = CARDS[selectedIndex];
+      thumb.setAttribute("aria-valuetext", CARDS[selectedIndex]);
+      thumb.style.left = `${(selectedIndex / (CARDS.length - 1)) * maxThumbLeft()}px`;
+    }
+
+    function indexFromPointer(clientX) {
+      const x = clientX - track.getBoundingClientRect().left - thumb.offsetWidth / 2;
+      return Math.round((x / maxThumbLeft()) * (CARDS.length - 1));
+    }
+
+    track.addEventListener("pointerdown", (event) => {
+      track.classList.add("dragging");
+      track.setPointerCapture(event.pointerId);
+      setSelected(indexFromPointer(event.clientX));
     });
 
-    notify.addEventListener("click", () => {
-      notify.textContent = "Nope";
+    track.addEventListener("pointermove", (event) => {
+      if (!track.classList.contains("dragging")) return;
+      const x = event.clientX - track.getBoundingClientRect().left - thumb.offsetWidth / 2;
+      thumb.style.left = `${Math.min(Math.max(x, 0), maxThumbLeft())}px`;
+      thumb.textContent = CARDS[Math.min(Math.max(indexFromPointer(event.clientX), 0), CARDS.length - 1)];
     });
 
-    // The close button runs away from the pointer.
-    closeFake.addEventListener("mouseover", () => {
-      closeFake.style.transform = `translate(${randomBetween(-120, 120)}px, ${randomBetween(-60, 60)}px)`;
+    const endDrag = (event) => {
+      if (!track.classList.contains("dragging")) return;
+      track.classList.remove("dragging");
+      setSelected(indexFromPointer(event.clientX));
+    };
+    track.addEventListener("pointerup", endDrag);
+    track.addEventListener("pointercancel", endDrag);
+
+    thumb.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight") setSelected(selectedIndex + 1);
+      else if (event.key === "ArrowLeft") setSelected(selectedIndex - 1);
+      else return;
+      event.preventDefault();
     });
 
-    closeFake.addEventListener("click", () => {
-      closeFake.textContent = "X?";
+    window.addEventListener("resize", () => setSelected(selectedIndex));
+
+    // ---------- Actions ----------
+
+    $("createRoom").addEventListener("click", () => {
+      goToNameEntry(`${randomSegment()}-${randomSegment()}`);
     });
 
-    // The slider only succeeds when dragged all the way to the right.
-    let dragging = false;
-    const maxThumbLeft = () => sliderTrack.clientWidth - sliderThumb.offsetWidth - 6;
+    function joinByCode() {
+      const code = $("joinCode").value.trim().toLowerCase();
+      if (!isValidRoom(code)) {
+        toast("That's not a room code, you walnut. Codes look like xk29-4plm: lowercase letters and numbers in groups of 4+, joined by dashes.");
+        return;
+      }
+      goToNameEntry(code);
+    }
+    $("joinRoom").addEventListener("click", joinByCode);
+    $("joinCode").addEventListener("keydown", (e) => { if (e.key === "Enter") joinByCode(); });
 
-    sliderThumb.addEventListener("pointerdown", (event) => {
-      dragging = true;
-      sliderThumb.setPointerCapture(event.pointerId);
+    function enterRoom() {
+      const name = $("nameInput").value.trim();
+      if (name.length < 1 || name.length > 32) {
+        toast(name.length ? "That name is longer than your excuses. Keep it to 32 characters." : "Even a potato has a name. Type one in (1–32 characters).");
+        return;
+      }
+      session.name = name;
+      connect();
+    }
+    $("enterRoom").addEventListener("click", enterRoom);
+    $("nameInput").addEventListener("keydown", (e) => { if (e.key === "Enter") enterRoom(); });
+
+    $("submitVote").addEventListener("click", () => {
+      const value = CARDS[selectedIndex];
+      session.myLastVote = value;
+      send({ type: "vote", value });
+      render();
     });
 
-    sliderThumb.addEventListener("pointermove", (event) => {
-      if (!dragging) return;
-      const trackLeft = sliderTrack.getBoundingClientRect().left;
-      const x = Math.min(Math.max(event.clientX - trackLeft - 23, 0), maxThumbLeft());
-      sliderThumb.style.left = `${x}px`;
-    });
+    $("reveal").addEventListener("click", () => send({ type: "reveal" }));
+    $("reset").addEventListener("click", () => send({ type: "reset" }));
+    $("resetFromResults").addEventListener("click", () => send({ type: "reset" }));
+    $("rejoin").addEventListener("click", () => { setStatus(""); connect(); });
 
-    sliderThumb.addEventListener("pointerup", () => {
-      dragging = false;
-      const reachedEnd = parseFloat(sliderThumb.style.left || "0") >= maxThumbLeft() - 4;
-      sliderResult.textContent = reachedEnd ? "Submitted. Good luck." : "Not far enough. Try again.";
-      sliderThumb.style.left = "0px";
-    });
+    // ---------- Start ----------
 
-    spawnInsults();
+    const roomFromUrl = new URLSearchParams(location.search).get("room");
+    if (roomFromUrl && isValidRoom(roomFromUrl)) {
+      goToNameEntry(roomFromUrl);
+    } else {
+      if (roomFromUrl) toast("That link's room code is broken, like your sense of direction. Create a room or type a code.");
+      showScreen("homeScreen");
+    }
+    setSelected(selectedIndex);
   </script>
 </body>
 </html>

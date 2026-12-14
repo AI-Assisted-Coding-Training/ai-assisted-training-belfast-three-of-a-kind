@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planning Poker – Coming soon</title>
+<meta name="description" content="Planning Poker is coming soon.">
+<style>
+  :root {
+    --black: #000;
+    --red: #f00;
+    --green: #0f0;
+    --yellow: #ff0;
+    --blue: #00f;
+    --magenta: #f0f;
+    --cyan: #0ff;
+    --white: #fff;
+    --row: 1.25em;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body { height: 100%; background: var(--black); }
+
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--white);
+    font-family: "Courier New", Consolas, "Liberation Mono", monospace;
+    font-weight: bold;
+    font-size: min(3.9vw, 26px);
+    line-height: var(--row);
+  }
+
+  .screen {
+    width: 40ch;
+    padding: 0.5em 0;
+    background: var(--black);
+  }
+
+  .row {
+    display: block;
+    width: 40ch;
+    height: var(--row);
+    white-space: pre;
+    overflow: hidden;
+  }
+
+  /* Coloured backgrounds fill the full character cell, as on teletext. */
+  .row:not(.dh) > span {
+    display: inline-block;
+    height: 100%;
+    vertical-align: top;
+  }
+
+  /* Teletext double height: glyphs stretched vertically over two rows. */
+  .row.dh { height: calc(var(--row) * 2); }
+  .dh > .stretch {
+    display: inline-block;
+    transform: scaleY(2);
+    transform-origin: top left;
+  }
+
+  h1, p { font: inherit; }
+
+  .r { color: var(--red); }
+  .g { color: var(--green); }
+  .y { color: var(--yellow); }
+  .b { color: var(--blue); }
+  .m { color: var(--magenta); }
+  .c { color: var(--cyan); }
+  .w { color: var(--white); }
+  .k { color: var(--black); }
+
+  .bg-r { background: var(--red); }
+  .bg-g { background: var(--green); }
+  .bg-y { background: var(--yellow); }
+  .bg-b { background: var(--blue); }
+  .bg-c { background: var(--cyan); }
+  .bg-w { background: var(--white); }
+
+  .flash { animation: flash 1s steps(1, end) infinite; }
+
+  @keyframes flash {
+    50% { visibility: hidden; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .flash { animation: none; }
+  }
+</style>
+</head>
+<body>
+  <main class="screen">
+    <div class="row"><span class="w">P100  POKER 100  </span><span class="y" id="clock">              </span></div>
+    <div class="row"> </div>
+    <h1 class="row dh bg-b"><span class="stretch y">          PLANNING  POKER           </span></h1>
+    <div class="row"> </div>
+    <div class="row" aria-hidden="true">   <span class="bg-w r"> 3      </span>   <span class="bg-w k"> 5      </span>   <span class="bg-b c">▒▒▒▒▒▒▒▒</span></div>
+    <div class="row" aria-hidden="true">   <span class="bg-w r">        </span>   <span class="bg-w k">        </span>   <span class="bg-b c">▒▒▒▒▒▒▒▒</span></div>
+    <div class="row" aria-hidden="true">   <span class="bg-w r">   ♥    </span>   <span class="bg-w k">   ♠    </span>   <span class="bg-b c">▒▒ ?? ▒▒</span></div>
+    <div class="row" aria-hidden="true">   <span class="bg-w r">        </span>   <span class="bg-w k">        </span>   <span class="bg-b c">▒▒▒▒▒▒▒▒</span></div>
+    <div class="row" aria-hidden="true">   <span class="bg-w r">      3 </span>   <span class="bg-w k">      5 </span>   <span class="bg-b c">▒▒▒▒▒▒▒▒</span></div>
+    <div class="row"> </div>
+    <p class="row dh"><span class="stretch c flash">             COMING SOON</span></p>
+    <div class="row"> </div>
+    <p class="row g"> Join a room, vote in private, reveal</p>
+    <p class="row g"> together and agree on an estimate.</p>
+    <div class="row"> </div>
+    <p class="row w"> Our planning poker table is still</p>
+    <p class="row w"> being dealt. Please check back soon.</p>
+    <div class="row"> </div>
+    <div class="row" aria-hidden="true"><span class="m">▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀</span></div>
+    <div class="row" aria-hidden="true"><span class="bg-r k"> Vote     </span><span class="bg-g k"> Reveal   </span><span class="bg-y k"> Agree    </span><span class="bg-c k"> Soon     </span></div>
+  </main>
+<script>
+  (function () {
+    var clock = document.getElementById('clock');
+    var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+    function tick() {
+      var d = new Date();
+      clock.textContent = days[d.getDay()] + ' ' + pad(d.getDate()) + ' ' + months[d.getMonth()] +
+        '  ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + '/' + pad(d.getSeconds());
+    }
+
+    tick();
+    setInterval(tick, 1000);
+  })();
+</script>
+</body>
+</html>

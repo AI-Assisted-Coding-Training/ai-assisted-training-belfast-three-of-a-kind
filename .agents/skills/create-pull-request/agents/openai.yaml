@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Pull Request"
+  short_description: "Open a PR with vague branch, summary title and a closing insult"

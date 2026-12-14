@@ -1,15 +1,15 @@
 ---
 name: create-pull-request
-description: Create a pull request for a ticketed change, including preparing a correctly named branch and pull request title. Use when the user asks to create or open a pull request.
+description: Create a pull request, including preparing a correctly named branch and pull request title. Use when the user asks to create or open a pull request.
 ---
 
 # Create a Pull Request
 
 ## Naming
 
-- Branch: `toak/<number>/<description>`, where `<number>` is the ticket number and `<description>` is a short, dash-separated description of the work. For example: `toak/123/add-voting-cards`.
-- Pull request title: `[<number>] - <description>`, using the same ticket number and description as the branch. Spaces may replace the dashes in the description: `[123] - add voting cards`.
-- Obtain the ticket number from the request or unambiguous change context. Ask the user if it is unclear; never invent one.
+- Branch: `toak/<description>`, where `<description>` is a short, dash-separated description of the work. For example: `toak/add-voting-cards`.
+- Pull request title: use the same description as the branch, with spaces in place of dashes. For example: `add voting cards`.
+- Do not require or include a ticket number in the branch name, pull request title, or pull request description.
 
 ## Workflow
 

@@ -27,6 +27,6 @@
   - `process-transcripts` processes every supported file in `transcripts/in/`, writes summaries to `transcripts/out/`, and archives successfully processed originals in `transcripts/archive/`. These contents are ignored by Git.
   - `backlog-assistant` handles backlog ticket workflows and must not implement application code. Local ticket Markdown is ignored; `.backlog/config.json` is tracked.
   - `grilling` is for explicitly stress-testing a plan or decision.
-  - `create-pull-request` prepares ticket-named branches and pull requests using the repository naming conventions.
+  - `create-pull-request` prepares branches and pull requests using the repository naming conventions.
 - There is no dependency installation or build command currently defined. Validate HTML/JavaScript changes with the smallest available browser or static checks, and do not add tooling unless the task requires it.
 - Keep generated transcript files and local backlog ticket files out of commits; only the folder placeholders and backlog configuration are tracked.

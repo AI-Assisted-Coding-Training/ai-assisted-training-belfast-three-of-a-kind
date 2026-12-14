@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Coming Soon</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Comic Sans MS", "Chalkboard SE", cursive, sans-serif;
+      background: linear-gradient(135deg, #ff6ec4, #7873f5, #4ade80, #facc15);
+      background-size: 400% 400%;
+      animation: wobbleBg 6s ease infinite;
+    }
+
+    @keyframes wobbleBg {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    h1 {
+      position: absolute;
+      top: 8vh;
+      left: 50%;
+      transform: translateX(-50%);
+      margin: 0;
+      font-size: clamp(2.5rem, 9vw, 6rem);
+      color: #fff;
+      text-shadow: 4px 4px 0 #000, -2px -2px 0 #ff0;
+      white-space: nowrap;
+      animation: jitter 0.3s steps(2) infinite;
+    }
+
+    @keyframes jitter {
+      0% { transform: translateX(-50%) rotate(-1deg); }
+      50% { transform: translateX(-50%) rotate(1deg); }
+    }
+
+    .insult {
+      position: absolute;
+      pointer-events: none;
+      font-size: 1.1rem;
+      color: #111;
+      background: #fff8;
+      border: 2px dashed #111;
+      border-radius: 12px;
+      padding: 4px 10px;
+      white-space: nowrap;
+      animation: float 6s ease-in-out infinite;
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translate(0, 0) rotate(-4deg); }
+      50% { transform: translate(20px, -25px) rotate(4deg); }
+    }
+
+    .panel {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      background: #fff;
+      border: 4px solid #000;
+      border-radius: 16px;
+      padding: 28px 32px;
+      width: min(92vw, 420px);
+      box-shadow: 8px 8px 0 #000;
+    }
+
+    .panel p {
+      margin: 0;
+      font-size: 1.1rem;
+      text-align: center;
+    }
+
+    .notify-row {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .notify-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px;
+      font: inherit;
+      border: 3px solid #000;
+      border-radius: 8px;
+    }
+
+    #notify {
+      position: relative;
+      padding: 10px 16px;
+      font: inherit;
+      font-weight: bold;
+      border: 3px solid #000;
+      background: #facc15;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .slider-track {
+      position: relative;
+      width: 100%;
+      height: 46px;
+      background: repeating-linear-gradient(90deg, #ddd 0 10px, #bbb 10px 20px);
+      border: 3px solid #000;
+      border-radius: 23px;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .slider-thumb {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 46px;
+      height: 40px;
+      background: #f472b6;
+      border: 3px solid #000;
+      border-radius: 50%;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .slider-label {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      pointer-events: none;
+    }
+
+    #sliderResult {
+      min-height: 1.4em;
+      margin: 0;
+      font-weight: bold;
+    }
+
+    #closeFake {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 32px;
+      height: 32px;
+      border: 2px solid #000;
+      border-radius: 50%;
+      background: #f87171;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+  </style>
+</head>
+<body>
+  <h1>Coming Soon</h1>
+
+  <div class="panel" id="panel">
+    <button id="closeFake" type="button" aria-label="Close">X</button>
+    <p>Sign up to be notified. We will not notify you.</p>
+
+    <div class="notify-row">
+      <input id="email" type="text" placeholder="your@email.here" aria-label="Email">
+      <button id="notify" type="button">Notify me</button>
+    </div>
+
+    <div class="slider-track" id="sliderTrack">
+      <span class="slider-label">Slide to submit</span>
+      <div class="slider-thumb" id="sliderThumb"></div>
+    </div>
+    <p id="sliderResult" aria-live="polite"></p>
+  </div>
+
+  <script>
+    const insults = [
+      "you smell", "your socks are mismatched", "your face is a potato",
+      "you chew with your mouth open", "your haircut is a crime",
+      "you run like a duck", "nobody likes your shoes", "you are a soggy biscuit",
+      "śmierdzisz", "jesteś mokrym kapciem", "jesteś ogórkiem",
+      "masz brzydkie skarpety", "pachniesz jak mokry pies", "jesteś kluchą",
+      "twoje kapcie są śmieszne", "wyglądasz jak ziemniak"
+    ];
+
+    const randomBetween = (min, max) => Math.random() * (max - min) + min;
+
+    function spawnInsults() {
+      insults.forEach((text) => {
+        const el = document.createElement("span");
+        el.className = "insult";
+        el.textContent = text;
+        el.style.left = `${randomBetween(0, 85)}vw`;
+        el.style.top = `${randomBetween(5, 90)}vh`;
+        el.style.animationDuration = `${randomBetween(4, 9)}s`;
+        el.style.animationDelay = `${randomBetween(0, 4)}s`;
+        document.body.appendChild(el);
+      });
+    }
+
+    const panel = document.getElementById("panel");
+    const notify = document.getElementById("notify");
+    const closeFake = document.getElementById("closeFake");
+    const sliderTrack = document.getElementById("sliderTrack");
+    const sliderThumb = document.getElementById("sliderThumb");
+    const sliderResult = document.getElementById("sliderResult");
+
+    // The notify button dodges the pointer. It moves inside the panel, so it stays clickable only by accident.
+    notify.addEventListener("mouseenter", () => {
+      const max = panel.clientWidth - notify.offsetWidth - 40;
+      notify.style.position = "relative";
+      notify.style.left = `${randomBetween(-max / 2, max / 2)}px`;
+      notify.style.top = `${randomBetween(-20, 20)}px`;
+    });
+
+    notify.addEventListener("click", () => {
+      notify.textContent = "Nope";
+    });
+
+    // The close button runs away from the pointer.
+    closeFake.addEventListener("mouseover", () => {
+      closeFake.style.transform = `translate(${randomBetween(-120, 120)}px, ${randomBetween(-60, 60)}px)`;
+    });
+
+    closeFake.addEventListener("click", () => {
+      closeFake.textContent = "X?";
+    });
+
+    // The slider only succeeds when dragged all the way to the right.
+    let dragging = false;
+    const maxThumbLeft = () => sliderTrack.clientWidth - sliderThumb.offsetWidth - 6;
+
+    sliderThumb.addEventListener("pointerdown", (event) => {
+      dragging = true;
+      sliderThumb.setPointerCapture(event.pointerId);
+    });
+
+    sliderThumb.addEventListener("pointermove", (event) => {
+      if (!dragging) return;
+      const trackLeft = sliderTrack.getBoundingClientRect().left;
+      const x = Math.min(Math.max(event.clientX - trackLeft - 23, 0), maxThumbLeft());
+      sliderThumb.style.left = `${x}px`;
+    });
+
+    sliderThumb.addEventListener("pointerup", () => {
+      dragging = false;
+      const reachedEnd = parseFloat(sliderThumb.style.left || "0") >= maxThumbLeft() - 4;
+      sliderResult.textContent = reachedEnd ? "Submitted. Good luck." : "Not far enough. Try again.";
+      sliderThumb.style.left = "0px";
+    });
+
+    spawnInsults();
+  </script>
+</body>
+</html>

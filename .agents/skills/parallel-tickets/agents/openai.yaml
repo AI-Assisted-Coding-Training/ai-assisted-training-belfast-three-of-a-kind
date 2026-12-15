@@ -1,0 +1,3 @@
+interface:
+  display_name: "Parallel Tickets"
+  short_description: "Implement tickets in parallel using isolated worktrees"

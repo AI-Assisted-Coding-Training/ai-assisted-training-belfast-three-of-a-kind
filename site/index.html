@@ -75,6 +75,14 @@
       background: #e0f2fe;
     }
 
+    .morse-name { min-height: 2.5em; padding: 8px; border: 3px solid #000; border-radius: 8px; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .morse-timing { height: 20px; border: 3px solid #000; border-radius: 8px; overflow: hidden; }
+    .morse-timing-fill { height: 100%; width: 0; background: #facc15; }
+    .morse-timing-fill.dash { background: #f472b6; }
+    .morse-chart { display: grid; grid-template-columns: repeat(auto-fit, minmax(65px, 1fr)); gap: 4px; }
+    .morse-chart span { padding: 4px; border: 2px solid #999; border-radius: 6px; color: #777; font-family: monospace; }
+    .morse-chart span.match { color: #111; border-color: #000; background: #dcfce7; font-weight: bold; }
+
     #players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
     #players li { display: flex; justify-content: space-between; border: 2px solid #000; border-radius: 8px; padding: 6px 10px; }
     #players li.me { background: #dcfce7; }
@@ -170,10 +178,14 @@
 
   <section class="panel hidden" id="nameScreen">
     <p>Enter your name to join the room.</p>
-    <div class="row">
-      <input id="nameInput" type="text" placeholder="your name" aria-label="Your name">
-      <button id="enterRoom" type="button">Enter</button>
-    </div>
+    <p>Tap Space for a dot; hold it for a dash. Pause between letters, or longer between words. Escape clears everything; Enter joins.</p>
+    <p class="muted">After using a room button, click the name area to resume tapping.</p>
+    <div id="morseName" class="morse-name" tabindex="-1" aria-label="Name so far" aria-live="polite"></div>
+    <p>Current letter: <strong id="morseSequence">—</strong></p>
+    <div class="morse-timing" aria-hidden="true"><div id="morseTimingFill" class="morse-timing-fill"></div></div>
+    <p id="morseTimingLabel" class="muted">Ready to tap</p>
+    <div id="morseChart" class="morse-chart" aria-label="Morse code chart"></div>
+    <button id="enterRoom" type="button">Enter</button>
   </section>
 
   <section class="panel hidden" id="roomScreen">
@@ -218,6 +230,18 @@
     const ROOM_PATTERN = /^[a-z0-9]{4,32}(-[a-z0-9]{4,32})*$/;
     const WAKE_DELAY_MS = 3000;
     const RECONNECT_DELAY_MS = 2000;
+    const DASH_MS = 250;
+    const LETTER_GAP_MS = 750;
+    const WORD_GAP_MS = 1500;
+    const MORSE = {
+      A: ".-", B: "-...", C: "-.-.", D: "-..", E: ".", F: "..-.",
+      G: "--.", H: "....", I: "..", J: ".---", K: "-.-", L: ".-..",
+      M: "--", N: "-.", O: "---", P: ".--.", Q: "--.-", R: ".-.",
+      S: "...", T: "-", U: "..-", V: "...-", W: ".--", X: "-..-",
+      Y: "-.--", Z: "--..", 0: "-----", 1: ".----", 2: "..---",
+      3: "...--", 4: "....-", 5: ".....", 6: "-....", 7: "--...",
+      8: "---..", 9: "----.",
+    };
 
     const $ = (id) => document.getElementById(id);
 
@@ -276,7 +300,7 @@
       $("copyRoomCode").title = `Copy room code: ${room}`;
       $("copyRoomLink").title = `Copy room link: ${shareUrl(room)}`;
       showScreen("nameScreen");
-      $("nameInput").focus();
+      $("morseName").focus();
     }
 
     // ---------- Drifting room details ----------
@@ -542,6 +566,131 @@
 
     window.addEventListener("resize", () => setSelected(selectedIndex));
 
+    // ---------- Morse name entry ----------
+
+    let morseName = "";
+    let morseSequence = "";
+    let pressStarted = null;
+    let timingFrame = null;
+    let letterTimer = null;
+    let wordTimer = null;
+
+    Object.entries(MORSE).forEach(([character, code]) => {
+      const entry = document.createElement("span");
+      entry.textContent = `${character} ${code}`;
+      entry.dataset.code = code;
+      $("morseChart").append(entry);
+    });
+
+    function renderMorse() {
+      $("morseName").textContent = morseName;
+      $("morseSequence").textContent = morseSequence || "—";
+      $("morseChart").querySelectorAll("span").forEach((entry) => {
+        entry.classList.toggle("match", entry.dataset.code.startsWith(morseSequence));
+      });
+    }
+
+    function clearMorseTimers() {
+      clearTimeout(letterTimer);
+      clearTimeout(wordTimer);
+    }
+
+    function resetTiming() {
+      cancelAnimationFrame(timingFrame);
+      timingFrame = null;
+      $("morseTimingFill").style.width = "0%";
+      $("morseTimingFill").classList.remove("dash");
+      $("morseTimingLabel").textContent = "Ready to tap";
+    }
+
+    function updateTiming() {
+      const elapsed = performance.now() - pressStarted;
+      const isDash = elapsed >= DASH_MS;
+      $("morseTimingFill").style.width = `${Math.min(elapsed / DASH_MS * 100, 100)}%`;
+      $("morseTimingFill").classList.toggle("dash", isDash);
+      $("morseTimingLabel").textContent = isDash ? "Release for a dash" : "Release for a dot";
+      timingFrame = requestAnimationFrame(updateTiming);
+    }
+
+    function confirmMorseLetter() {
+      if (!morseSequence) return true;
+      const match = Object.entries(MORSE).find(([, code]) => code === morseSequence);
+      morseSequence = "";
+      if (!match) {
+        renderMorse();
+        toast("That sequence isn't a letter or digit, silly goose. Try again.");
+        return false;
+      }
+      morseName += match[0];
+      renderMorse();
+      return true;
+    }
+
+    function scheduleMorseGaps() {
+      clearMorseTimers();
+      letterTimer = setTimeout(confirmMorseLetter, LETTER_GAP_MS);
+      wordTimer = setTimeout(() => {
+        if (morseName && !morseName.endsWith(" ")) {
+          morseName += " ";
+          renderMorse();
+        }
+      }, WORD_GAP_MS);
+    }
+
+    function clearMorse() {
+      clearMorseTimers();
+      pressStarted = null;
+      resetTiming();
+      morseName = "";
+      morseSequence = "";
+      renderMorse();
+    }
+
+    document.addEventListener("keydown", (event) => {
+      if ($("nameScreen").classList.contains("hidden")) return;
+      if ((event.target === $("copyRoomCode") || event.target === $("copyRoomLink"))
+          && (event.key === " " || event.key === "Enter")) return;
+      if (event.key === " ") {
+        event.preventDefault();
+        if (event.repeat || pressStarted !== null) return;
+        clearMorseTimers();
+        pressStarted = performance.now();
+        updateTiming();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        clearMorse();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (!event.repeat) enterRoom();
+      }
+    });
+
+    document.addEventListener("keyup", (event) => {
+      if (event.key !== " " || $("nameScreen").classList.contains("hidden")) return;
+      if (pressStarted === null) return;
+      event.preventDefault();
+      morseSequence += performance.now() - pressStarted >= DASH_MS ? "-" : ".";
+      pressStarted = null;
+      resetTiming();
+      if (!Object.values(MORSE).some((code) => code.startsWith(morseSequence))) {
+        morseSequence = "";
+        renderMorse();
+        toast("That sequence isn't a letter or digit, silly goose. Try again.");
+        return;
+      }
+      renderMorse();
+      scheduleMorseGaps();
+    });
+
+    window.addEventListener("blur", () => {
+      if (pressStarted === null) return;
+      pressStarted = null;
+      resetTiming();
+      if (morseSequence) scheduleMorseGaps();
+    });
+
+    renderMorse();
+
     // ---------- Actions ----------
 
     $("createRoom").addEventListener("click", () => {
@@ -557,19 +706,29 @@
       goToNameEntry(code);
     }
     $("joinRoom").addEventListener("click", joinByCode);
-    $("joinCode").addEventListener("keydown", (e) => { if (e.key === "Enter") joinByCode(); });
+    $("joinCode").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.stopPropagation();
+        joinByCode();
+      }
+    });
 
     function enterRoom() {
-      const name = $("nameInput").value.trim();
+      if (pressStarted !== null) {
+        toast("Release Space first, silly goose.");
+        return;
+      }
+      clearMorseTimers();
+      if (!confirmMorseLetter()) return;
+      const name = morseName.trim();
       if (name.length < 1 || name.length > 32) {
-        toast(name.length ? "That name is longer than your excuses. Keep it to 32 characters." : "Even a potato has a name. Type one in (1–32 characters).");
+        toast(name.length ? "That's a long name, silly goose. Keep it to 32 characters." : "Even a potato has a name. Tap one in (1–32 characters).");
         return;
       }
       session.name = name;
       connect();
     }
     $("enterRoom").addEventListener("click", enterRoom);
-    $("nameInput").addEventListener("keydown", (e) => { if (e.key === "Enter") enterRoom(); });
 
     $("submitVote").addEventListener("click", () => {
       const value = CARDS[selectedIndex];

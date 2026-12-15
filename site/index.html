@@ -150,6 +150,19 @@
     #results table { border-collapse: collapse; width: 100%; }
     #results td { border-bottom: 2px solid #000; padding: 6px; }
     #results td:last-child { text-align: right; font-weight: bold; font-size: 1.2rem; }
+    #celebration { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    #celebration span { position: absolute; }
+    .party-balloon { width: 30px; height: 38px; border-radius: 50%; }
+    .party-balloon::after {
+      content: "";
+      position: absolute;
+      top: 100%;
+      left: 50%;
+      height: 20px;
+      border-left: 1px solid currentColor;
+    }
+    .party-spark { width: 7px; height: 7px; border-radius: 50%; }
+    .party-confetti { width: 8px; height: 12px; }
   </style>
 </head>
 <body>
@@ -502,6 +515,10 @@
         session.state = message;
         showScreen("roomScreen");
         render();
+        if (previous && !previous.revealed && message.revealed) {
+          const votes = Object.values(message.votes);
+          if (votes.length >= 2 && votes.every((vote) => vote === votes[0])) celebrate();
+        }
       } else if (message.type === "error") {
         toast(insultFor(message.message));
       }
@@ -574,7 +591,10 @@
 
     function renderResults(state) {
       $("results").classList.toggle("hidden", !state);
-      if (!state) return;
+      if (!state) {
+        clearCelebration();
+        return;
+      }
       const body = $("resultsBody");
       body.replaceChildren();
       state.users.forEach((user) => {
@@ -587,6 +607,81 @@
         body.append(row);
       });
       $("resultsEmpty").classList.toggle("hidden", Object.keys(state.votes).length > 0);
+    }
+
+    const partyColors = ["#ff497c", "#ffe34a", "#42e3ff", "#9dff64", "#b698ff"];
+    let partyTimer;
+    let partyAudio;
+
+    function unlockPartyAudio(event) {
+      if (!event.isTrusted || !window.AudioContext) return;
+      partyAudio ??= new AudioContext();
+      if (partyAudio.state !== "running") {
+        partyAudio.resume().catch((error) => console.warn("Could not enable celebration audio", error));
+      }
+    }
+    document.addEventListener("click", unlockPartyAudio, true);
+    document.addEventListener("keydown", unlockPartyAudio, true);
+
+    function clearCelebration() {
+      clearTimeout(partyTimer);
+      $("celebration")?.remove();
+    }
+
+    function celebrate() {
+      clearCelebration();
+      const layer = document.createElement("div");
+      layer.id = "celebration";
+      layer.setAttribute("aria-hidden", "true");
+      $("results").append(layer);
+
+      function particle(kind, x, y, color, frames, duration, delay) {
+        const element = document.createElement("span");
+        element.className = `party-${kind}`;
+        Object.assign(element.style, { left: `${x}%`, top: `${y}%`, background: color });
+        layer.append(element);
+        element.animate(frames, { duration, delay, fill: "both" });
+      }
+
+      for (let i = 0; i < 50; i++) {
+        const color = partyColors[i % partyColors.length];
+        particle("confetti", Math.random() * 100, -4, color,
+          [{ transform: "none" }, { transform: `translate(${Math.random() * 24 - 12}vw, 108vh) rotate(720deg)` }],
+          3000 + Math.random() * 1200, Math.random() * 800);
+        if (i < 10) {
+          particle("balloon", 5 + i * 10, 104, color,
+            [{ transform: "none" }, { transform: `translate(${i % 2 ? 8 : -8}vw, -116vh)` }],
+            3800, i * 110);
+        }
+      }
+
+      for (let burst = 0; burst < 4; burst++) {
+        for (let i = 0; i < 18; i++) {
+          const angle = i * Math.PI / 9;
+          particle("spark", 20 + burst * 20, burst % 2 ? 40 : 24, partyColors[burst],
+            [{ opacity: 0 }, { opacity: 1, offset: 0.1 },
+              { opacity: 0, transform: `translate(${Math.cos(angle) * 90}px, ${Math.sin(angle) * 90}px)` }],
+            900, burst * 1050);
+        }
+      }
+
+      if (partyAudio?.state === "running") {
+        const start = partyAudio.currentTime;
+        [523, 659, 784, 1047, 784, 1047].forEach((frequency, index) => {
+          const time = start + index * 0.11;
+          const note = partyAudio.createOscillator();
+          const volume = partyAudio.createGain();
+          note.type = "triangle";
+          note.frequency.value = frequency;
+          volume.gain.setValueAtTime(0.09, time);
+          volume.gain.exponentialRampToValueAtTime(0.001, time + 0.23);
+          note.connect(volume).connect(partyAudio.destination);
+          note.start(time);
+          note.stop(time + 0.23);
+        });
+      }
+
+      partyTimer = setTimeout(clearCelebration, 5000);
     }
 
     // ---------- Slingshot ----------

@@ -234,10 +234,77 @@
     }
     .party-spark { width: 7px; height: 7px; border-radius: 50%; }
     .party-confetti { width: 8px; height: 12px; }
+
+    .calm-mode-label {
+      margin: -8px 0 12px;
+      padding: 6px 10px;
+      background: #fff;
+      border: 1px solid #9ca3af;
+      border-radius: 6px;
+      font: 0.85rem Arial, sans-serif;
+    }
+
+    body.calm-mode {
+      font-family: Arial, Helvetica, sans-serif;
+      background: #f3f4f6;
+      color: #111827;
+      padding-top: 64px;
+    }
+
+    body.calm-mode h1 { text-shadow: none; }
+    body.calm-mode .panel {
+      background: #fff;
+      border: 1px solid #d1d5db;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px #0001;
+    }
+    body.calm-mode input[type="text"],
+    body.calm-mode button {
+      font: inherit;
+      color: #111827;
+      background: #fff;
+      border: 1px solid #9ca3af;
+      border-radius: 6px;
+    }
+    body.calm-mode button { cursor: pointer; }
+    body.calm-mode button:hover:not(:disabled) { background: #e5e7eb; }
+    body.calm-mode #status {
+      background: #fff;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+    }
+    body.calm-mode #players li {
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+    }
+    body.calm-mode .drifting-share {
+      top: 12px !important;
+      left: 12px !important;
+      transform: none !important;
+      max-width: min(45vw, 360px);
+      white-space: nowrap;
+      background: #fff;
+    }
+    body.calm-mode #copyRoomLink {
+      right: 12px;
+      left: auto !important;
+    }
+    body.calm-mode #toast {
+      background: #fee2e2;
+      border: 1px solid #b91c1c;
+      border-radius: 6px;
+      box-shadow: 0 4px 12px #0002;
+    }
+    body.calm-mode .disagreement-burst span {
+      background: #fef3c7;
+      color: #78350f;
+      border-color: #d97706;
+    }
   </style>
 </head>
 <body class="chaos">
   <h1>Planning Poker</h1>
+  <p id="calmModeLabel" class="calm-mode-label hidden" role="status">Calm mode</p>
 
   <div id="status" class="hidden" role="status">
     <span id="statusText"></span>
@@ -254,29 +321,45 @@
   </section>
 
   <section class="panel hidden" id="nameScreen">
-    <p>Enter your name to join the room.</p>
-    <p>Tap Space for a dot; hold it for a dash. Pause between letters, or longer between words. Escape clears everything; Enter joins.</p>
-    <p class="muted">After using a room button, click the name area to resume tapping.</p>
-    <div id="morseName" class="morse-name" tabindex="-1" aria-label="Name so far" aria-live="polite"></div>
-    <p>Current letter: <strong id="morseSequence">—</strong></p>
-    <div class="morse-timing" aria-hidden="true"><div id="morseTimingFill" class="morse-timing-fill"></div></div>
-    <p id="morseTimingLabel" class="muted">Ready to tap</p>
-    <div id="morseChart" class="morse-chart" aria-label="Morse code chart"></div>
-    <button id="enterRoom" type="button">Enter</button>
+    <div id="chaoticNameEntry">
+      <p>Enter your name to join the room.</p>
+      <p>Tap Space for a dot; hold it for a dash. Pause between letters, or longer between words. Escape clears everything; Enter joins.</p>
+      <p class="muted">After using a room button, click the name area to resume tapping.</p>
+      <div id="morseName" class="morse-name" tabindex="-1" aria-label="Name so far" aria-live="polite"></div>
+      <p>Current letter: <strong id="morseSequence">—</strong></p>
+      <div class="morse-timing" aria-hidden="true"><div id="morseTimingFill" class="morse-timing-fill"></div></div>
+      <p id="morseTimingLabel" class="muted">Ready to tap</p>
+      <div id="morseChart" class="morse-chart" aria-label="Morse code chart"></div>
+      <button id="enterRoom" type="button">Enter</button>
+    </div>
+    <div id="calmNameEntry" class="hidden">
+      <label for="calmName">Enter your name to join the room.</label>
+      <div class="row">
+        <input id="calmName" type="text" maxlength="32" autocomplete="name" aria-label="Your name">
+        <button id="calmEnterRoom" type="button">Join room</button>
+      </div>
+    </div>
   </section>
 
   <section class="panel hidden" id="roomScreen">
     <ul id="players" aria-live="polite"></ul>
 
     <div>
-      <p><strong>Your vote</strong> <span class="muted">(drag the chip back and down, then let go)</span></p>
-      <svg class="slingshot locked" id="slingshot" viewBox="0 0 880 280" role="img" aria-label="Slingshot voting: drag the chip back and down to launch it into a labelled vote zone">
-        <line x1="120" y1="145" x2="120" y2="230" stroke="#000" stroke-width="8"></line>
-        <g id="zones"></g>
-        <text x="840" y="258">?</text>
-        <line class="pull hidden" id="pullLine" x1="120" y1="145" x2="120" y2="145"></line>
-        <circle class="chip" id="chip" cx="120" cy="145" r="20"></circle>
-      </svg>
+      <div id="chaoticVoting">
+        <p><strong>Your vote</strong> <span class="muted">(drag the chip back and down, then let go)</span></p>
+        <svg class="slingshot locked" id="slingshot" viewBox="0 0 880 280" role="img" aria-label="Slingshot voting: drag the chip back and down to launch it into a labelled vote zone">
+          <line x1="120" y1="145" x2="120" y2="230" stroke="#000" stroke-width="8"></line>
+          <g id="zones"></g>
+          <text x="840" y="258">?</text>
+          <line class="pull hidden" id="pullLine" x1="120" y1="145" x2="120" y2="145"></line>
+          <circle class="chip" id="chip" cx="120" cy="145" r="20"></circle>
+        </svg>
+      </div>
+      <div id="calmVoting" class="hidden">
+        <label for="calmVote">Your vote: <output id="calmVoteValue">0</output></label>
+        <input id="calmVote" type="range" min="0" max="8" step="1" value="0">
+        <button id="submitCalmVote" type="button">Submit vote</button>
+      </div>
       <p id="myVote" class="muted" aria-live="polite"></p>
     </div>
 
@@ -383,6 +466,10 @@
     const $ = (id) => document.getElementById(id);
     const sillyNames = ["Captain Waffle", "Doctor Noodle", "Professor Pickle"];
     let shuffledNames = null;
+    let calmMode = false;
+    const KONAMI_CODE = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown",
+      "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
+    let konamiIndex = 0;
 
     function nameSeed(parts) {
       let hash = 2166136261;
@@ -434,6 +521,7 @@
     }
 
     function displayName(user) {
+      if (calmMode) return user.name;
       return shuffledNames?.get(user.id) ?? user.name;
     }
 
@@ -465,6 +553,34 @@
       ["homeScreen", "nameScreen", "roomScreen"].forEach((id) => $(id).classList.toggle("hidden", id !== name));
       setShareVisible(name !== "homeScreen");
     }
+
+    function setCalmMode(enabled) {
+      calmMode = enabled;
+      document.body.classList.toggle("calm-mode", calmMode);
+      document.body.classList.toggle("chaos", !calmMode);
+      $("calmModeLabel").classList.toggle("hidden", !calmMode);
+      $("chaoticNameEntry").classList.toggle("hidden", calmMode);
+      $("calmNameEntry").classList.toggle("hidden", !calmMode);
+      $("chaoticVoting").classList.toggle("hidden", calmMode);
+      $("calmVoting").classList.toggle("hidden", !calmMode);
+      if (session.myLastVote !== null) {
+        const voteIndex = CARDS.indexOf(session.myLastVote);
+        if (voteIndex >= 0) $("calmVote").value = String(voteIndex);
+      }
+      setShareVisible($("homeScreen").classList.contains("hidden"));
+      render();
+    }
+
+    document.addEventListener("keydown", (event) => {
+      if (event.repeat) return;
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      konamiIndex = key === KONAMI_CODE[konamiIndex] ? konamiIndex + 1
+        : key === KONAMI_CODE[0] ? 1 : 0;
+      if (konamiIndex === KONAMI_CODE.length) {
+        setCalmMode(!calmMode);
+        konamiIndex = 0;
+      }
+    }, true);
 
     function toast(text, duration = 6000) {
       setNeonText($("toast"), text);
@@ -545,10 +661,10 @@
 
     function setShareVisible(visible) {
       drifters.forEach(({ element }) => element.classList.toggle("hidden", !visible));
-      if (visible && driftFrame === null) {
+      if (visible && !calmMode && driftFrame === null) {
         positionDrifters();
         driftFrame = requestAnimationFrame(animateDrifters);
-      } else if (!visible && driftFrame !== null) {
+      } else if ((!visible || calmMode) && driftFrame !== null) {
         cancelAnimationFrame(driftFrame);
         driftFrame = null;
         lastDriftTime = null;
@@ -701,8 +817,10 @@
       });
 
       const me = connected && state.users.find((user) => user.id === session.myId);
-      const locked = !connected || !me || state.revealed || launchLocked;
-      $("slingshot").classList.toggle("locked", locked);
+      const votingLocked = !connected || !me || state.revealed;
+      $("slingshot").classList.toggle("locked", votingLocked || launchLocked);
+      $("calmVote").disabled = votingLocked;
+      $("submitCalmVote").disabled = votingLocked;
       setNeonText($("myVote"), session.myLastVote === null ? "" :
         me && me.hasVoted ? `You voted ${session.myLastVote}` : `Landed on ${session.myLastVote} (vote not confirmed)`);
 
@@ -973,6 +1091,18 @@
       flightFrame = requestAnimationFrame(animate);
     });
 
+    $("calmVote").addEventListener("input", () => {
+      $("calmVoteValue").textContent = CARDS[Number($("calmVote").value)];
+    });
+
+    $("submitCalmVote").addEventListener("click", () => {
+      if (!session.state || session.state.revealed) return;
+      const value = CARDS[Number($("calmVote").value)];
+      session.myLastVote = value;
+      send({ type: "vote", value });
+      render();
+    });
+
     // ---------- Morse name entry ----------
 
     let morseName = "";
@@ -1055,6 +1185,7 @@
 
     document.addEventListener("keydown", (event) => {
       if ($("nameScreen").classList.contains("hidden")) return;
+      if (calmMode) return;
       if ((event.target === $("copyRoomCode") || event.target === $("copyRoomLink"))
           && (event.key === " " || event.key === "Enter")) return;
       if (event.key === " ") {
@@ -1120,22 +1251,33 @@
       }
     });
 
-    function enterRoom() {
+    function enterRoom(name = morseName.trim()) {
       if (pressStarted !== null) {
         toast("Release Space first, silly goose.");
         return;
       }
-      clearMorseTimers();
-      if (!confirmMorseLetter()) return;
-      const name = morseName.trim();
-      if (name.length < 1 || name.length > 32) {
-        toast(name.length ? "That's a long name, silly goose. Keep it to 32 characters." : "Even a potato has a name. Tap one in (1–32 characters).");
+      if (!calmMode) {
+        clearMorseTimers();
+        if (!confirmMorseLetter()) return;
+        name = morseName.trim();
+      }
+      const trimmedName = name.trim();
+      if (trimmedName.length < 1 || trimmedName.length > 32) {
+        toast(trimmedName.length ? "That's a long name, silly goose. Keep it to 32 characters." : "Even a potato has a name. Tap one in (1–32 characters).");
         return;
       }
-      session.name = name;
+      session.name = trimmedName;
       connect();
     }
     $("enterRoom").addEventListener("click", enterRoom);
+    $("calmEnterRoom").addEventListener("click", () => enterRoom($("calmName").value));
+    $("calmName").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        enterRoom($("calmName").value);
+      }
+    });
 
     $("reveal").addEventListener("click", () => send({ type: "reveal" }));
     $("reset").addEventListener("click", () => send({ type: "reset" }));

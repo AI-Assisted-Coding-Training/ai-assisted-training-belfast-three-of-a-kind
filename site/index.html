@@ -661,7 +661,7 @@
       addLine("burstTop");
       addLine("burstBottom");
       [...targets].filter(Boolean).forEach((user, index) => {
-        addLine(index % 2 === 0 ? "burstTop" : "burstBottom", user.name);
+        addLine(index % 2 === 0 ? "burstTop" : "burstBottom", displayName(user));
       });
       burstTimer = setTimeout(clearDisagreementBurst, 5000);
       playBoo();

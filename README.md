@@ -34,6 +34,10 @@ Preflight check: Copilot Chat must reply to `Hello`.
 
 The application is built as a static site and deployed to GitHub Pages.
 
+## Inviting players
+
+The current host can share the drifting room QR code, link, or room code. Scanning the QR code opens the existing name-entry screen; players still enter their names using Morse code, either with Space or the tap-and-hold button. If a link is too long to encode, share the link or room code instead.
+
 ## How we work
 
 - Build the entire application as a single HTML file containing all HTML, CSS, and JavaScript.

@@ -79,9 +79,21 @@
     .morse-timing { height: 20px; border: 3px solid #000; border-radius: 8px; overflow: hidden; }
     .morse-timing-fill { height: 100%; width: 0; background: #facc15; }
     .morse-timing-fill.dash { background: #f472b6; }
+    #morseTap { touch-action: none; user-select: none; }
     .morse-chart { display: grid; grid-template-columns: repeat(auto-fit, minmax(65px, 1fr)); gap: 4px; }
     .morse-chart [data-code] { padding: 4px; border: 2px solid #999; border-radius: 6px; color: #777; font-family: monospace; }
     .morse-chart .match { color: #111; border-color: #000; background: #dcfce7; font-weight: bold; }
+
+    .room-qr {
+      width: min(240px, 90vw);
+      padding: 10px;
+      border: 3px solid #000;
+      border-radius: 8px;
+      overflow: auto;
+      white-space: normal;
+      text-align: center;
+    }
+    .room-qr svg { display: block; width: min(100%, 40vh); height: auto; margin: 10px auto; }
 
     #players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
     #players li { display: flex; justify-content: space-between; border: 2px solid #000; border-radius: 8px; padding: 6px 10px; }
@@ -289,6 +301,13 @@
       right: 12px;
       left: auto !important;
     }
+    body.calm-mode #hostShare {
+      position: static;
+      width: min(240px, 100%);
+      max-width: 100%;
+      margin: 0 auto;
+      white-space: normal;
+    }
     body.calm-mode #toast {
       background: #fee2e2;
       border: 1px solid #b91c1c;
@@ -323,12 +342,16 @@
   <section class="panel hidden" id="nameScreen">
     <div id="chaoticNameEntry">
       <p>Enter your name to join the room.</p>
-      <p>Tap Space for a dot; hold it for a dash. Pause between letters, or longer between words. Escape clears everything; Enter joins.</p>
-      <p class="muted">After using a room button, click the name area to resume tapping.</p>
+      <p>Tap Space or the button below for a dot; hold for a dash. Pause between letters, or longer between words. Escape clears everything; Enter joins.</p>
+      <p class="muted">Use the button on a touchscreen, or click the name area to resume using Space.</p>
       <div id="morseName" class="morse-name" tabindex="-1" aria-label="Name so far" aria-live="polite"></div>
       <p>Current letter: <strong id="morseSequence">—</strong></p>
       <div class="morse-timing" aria-hidden="true"><div id="morseTimingFill" class="morse-timing-fill"></div></div>
       <p id="morseTimingLabel" class="muted">Ready to tap</p>
+      <div class="row">
+        <button id="morseTap" type="button">Tap or hold for Morse</button>
+        <button id="clearMorse" type="button" class="secondary">Clear name</button>
+      </div>
       <div id="morseChart" class="morse-chart" aria-label="Morse code chart"></div>
       <button id="enterRoom" type="button">Enter</button>
     </div>
@@ -343,6 +366,13 @@
 
   <section class="panel hidden" id="roomScreen">
     <ul id="players" aria-live="polite"></ul>
+
+    <div id="hostShare" class="drifting-share room-qr hidden">
+      <p><strong>Invite your team</strong></p>
+      <div id="roomQr"></div>
+      <p id="roomQrError" class="muted" role="status"></p>
+      <p id="roomQrLocal" class="muted hidden">This is a local file link and will not open on another device. Use the deployed site to share a QR code.</p>
+    </div>
 
     <div>
       <div id="chaoticVoting">
@@ -551,6 +581,7 @@
 
     function showScreen(name) {
       ["homeScreen", "nameScreen", "roomScreen"].forEach((id) => $(id).classList.toggle("hidden", id !== name));
+      if (name !== "roomScreen") $("hostShare").classList.add("hidden");
       setShareVisible(name !== "homeScreen");
     }
 
@@ -602,6 +633,157 @@
       return url.toString();
     }
 
+    // QR version 10-L: four Reed-Solomon blocks, each with 18 error correction bytes.
+    function makeRoomQr(text) {
+      const bytes = new TextEncoder().encode(text);
+      if (bytes.length > 271) throw new RangeError("Room link is too long for the QR code.");
+
+      const bits = [];
+      function appendBits(value, count) {
+        for (let i = count - 1; i >= 0; i--) bits.push((value >>> i) & 1);
+      }
+      appendBits(4, 4);
+      appendBits(bytes.length, 16);
+      bytes.forEach((byte) => appendBits(byte, 8));
+      const terminatorLength = Math.min(4, 274 * 8 - bits.length);
+      for (let i = 0; i < terminatorLength; i++) bits.push(0);
+      while (bits.length % 8) bits.push(0);
+      const data = [];
+      for (let i = 0; i < bits.length; i += 8) {
+        data.push(bits.slice(i, i + 8).reduce((value, bit) => (value << 1) | bit, 0));
+      }
+      let pad = 0xec;
+      while (data.length < 274) {
+        data.push(pad);
+        pad = pad === 0xec ? 0x11 : 0xec;
+      }
+
+      function multiply(a, b) {
+        let result = 0;
+        while (b) {
+          if (b & 1) result ^= a;
+          a = (a << 1) ^ (a & 0x80 ? 0x11d : 0);
+          b >>>= 1;
+        }
+        return result;
+      }
+      let generator = [1];
+      let root = 1;
+      for (let i = 0; i < 18; i++) {
+        const next = new Array(generator.length + 1).fill(0);
+        generator.forEach((value, index) => {
+          next[index] ^= value;
+          next[index + 1] ^= multiply(value, root);
+        });
+        generator = next;
+        root = multiply(root, 2);
+      }
+      const blocks = [];
+      let offset = 0;
+      [68, 68, 69, 69].forEach((length) => {
+        const block = data.slice(offset, offset + length);
+        offset += length;
+        const remainder = new Array(18).fill(0);
+        block.forEach((byte) => {
+          const factor = byte ^ remainder.shift();
+          remainder.push(0);
+          for (let i = 0; i < 18; i++) remainder[i] ^= multiply(generator[i + 1], factor);
+        });
+        blocks.push({ data: block, remainder });
+      });
+      const codewords = [];
+      for (let i = 0; i < 69; i++) blocks.forEach((block) => {
+        if (i < block.data.length) codewords.push(block.data[i]);
+      });
+      for (let i = 0; i < 18; i++) blocks.forEach((block) => codewords.push(block.remainder[i]));
+
+      const size = 57;
+      const modules = Array.from({ length: size }, () => new Array(size).fill(null));
+      function set(x, y, value) { modules[y][x] = value; }
+      [[3, 3], [size - 4, 3], [3, size - 4]].forEach(([cx, cy]) => {
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+          const x = cx + dx, y = cy + dy, distance = Math.max(Math.abs(dx), Math.abs(dy));
+          if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, distance !== 2 && distance !== 4);
+        }
+      });
+      [6, 28, 50].forEach((y) => [6, 28, 50].forEach((x) => {
+        if ((x === 6 && y === 6) || (x === 50 && y === 6) || (x === 6 && y === 50)) return;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          set(x + dx, y + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+        }
+      }));
+      for (let i = 8; i < size - 8; i++) {
+        if (modules[6][i] === null) set(i, 6, i % 2 === 0);
+        if (modules[i][6] === null) set(6, i, i % 2 === 0);
+      }
+      function bch(value, polynomial, shift) {
+        let remainder = value << shift;
+        const degree = 31 - Math.clz32(polynomial);
+        while (remainder && 31 - Math.clz32(remainder) >= degree) {
+          remainder ^= polynomial << (31 - Math.clz32(remainder) - degree);
+        }
+        return (value << shift) | remainder;
+      }
+      const format = bch(8, 0x537, 10) ^ 0x5412;
+      for (let i = 0; i < 15; i++) {
+        const bit = Boolean((format >>> i) & 1);
+        set(8, i < 6 ? i : i < 8 ? i + 1 : size - 15 + i, bit);
+        set(i < 8 ? size - i - 1 : i < 9 ? 15 - i : 14 - i, 8, bit);
+      }
+      set(8, size - 8, true);
+      const version = bch(10, 0x1f25, 12);
+      for (let i = 0; i < 18; i++) {
+        const bit = Boolean((version >>> i) & 1);
+        set(size - 11 + i % 3, Math.floor(i / 3), bit);
+        set(Math.floor(i / 3), size - 11 + i % 3, bit);
+      }
+      let bitIndex = 0;
+      let upward = true;
+      for (let right = size - 1; right >= 1; right -= 2) {
+        if (right === 6) right--;
+        for (let row = 0; row < size; row++) {
+          const y = upward ? size - 1 - row : row;
+          for (let x = right; x >= right - 1; x--) {
+            if (modules[y][x] !== null) continue;
+            const bit = bitIndex < codewords.length * 8 &&
+              Boolean((codewords[Math.floor(bitIndex / 8)] >>> (7 - bitIndex % 8)) & 1);
+            set(x, y, bit !== ((x + y) % 2 === 0));
+            bitIndex++;
+          }
+        }
+        upward = !upward;
+      }
+
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", `0 0 ${size + 8} ${size + 8}`);
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", "QR code for the room invitation link");
+      svg.setAttribute("shape-rendering", "crispEdges");
+      const background = document.createElementNS(svg.namespaceURI, "rect");
+      background.setAttribute("width", "100%");
+      background.setAttribute("height", "100%");
+      background.setAttribute("fill", "white");
+      const path = document.createElementNS(svg.namespaceURI, "path");
+      path.setAttribute("d", modules.flatMap((row, y) => row.flatMap((dark, x) =>
+        dark ? [`M${x + 4} ${y + 4}h1v1h-1z`] : [])).join(""));
+      path.setAttribute("fill", "black");
+      svg.append(background, path);
+      return svg;
+    }
+
+    function renderRoomQr() {
+      const container = $("roomQr");
+      container.replaceChildren();
+      $("roomQrError").textContent = "";
+      $("roomQrLocal").classList.toggle("hidden", location.protocol !== "file:");
+      try {
+        container.append(makeRoomQr(shareUrl(session.room)));
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        $("roomQrError").textContent = "The room link is too long for a QR code. Share the room link or code instead.";
+      }
+    }
+
     function goToNameEntry(room) {
       if (session.room !== room) shuffledNames = null;
       session.room = room;
@@ -619,6 +801,7 @@
     const drifters = [
       { element: $("copyRoomCode"), distance: 0, hovering: false },
       { element: $("copyRoomLink"), distance: null, hovering: false },
+      { element: $("hostShare"), distance: null, hovering: false, hostOnly: true, startFraction: 0.25 },
     ];
     const DRIFT_SPEED = 30;
     let driftFrame = null;
@@ -626,11 +809,12 @@
 
     function positionDrifters(elapsed = 0) {
       drifters.forEach((drifter) => {
+        if (drifter.element.classList.contains("hidden")) return;
         const bounds = drifter.element.getBoundingClientRect();
         const width = Math.max(0, window.innerWidth - bounds.width);
         const height = Math.max(0, window.innerHeight - bounds.height);
         const perimeter = 2 * (width + height);
-        if (drifter.distance === null) drifter.distance = perimeter / 2;
+        if (drifter.distance === null) drifter.distance = perimeter * (drifter.startFraction ?? 0.5);
         drifter.distance = perimeter
           ? (drifter.distance + elapsed * DRIFT_SPEED * (drifter.hovering ? 2 : 1)) % perimeter
           : 0;
@@ -660,7 +844,9 @@
     }
 
     function setShareVisible(visible) {
-      drifters.forEach(({ element }) => element.classList.toggle("hidden", !visible));
+      drifters.forEach(({ element, hostOnly }) => {
+        if (!hostOnly || !visible) element.classList.toggle("hidden", !visible);
+      });
       if (visible && !calmMode && driftFrame === null) {
         positionDrifters();
         driftFrame = requestAnimationFrame(animateDrifters);
@@ -825,6 +1011,12 @@
         me && me.hasVoted ? `You voted ${session.myLastVote}` : `Landed on ${session.myLastVote} (vote not confirmed)`);
 
       $("hostControls").classList.toggle("hidden", !isHost);
+      $("hostShare").classList.toggle("hidden", !isHost);
+      if (isHost && $("roomQr").dataset.room !== session.room) {
+        renderRoomQr();
+        $("roomQr").dataset.room = session.room;
+      }
+      if (isHost) positionDrifters();
       $("reveal").disabled = !connected || state.revealed;
       $("reset").disabled = !connected;
       $("resetFromResults").classList.toggle("hidden", !isHost);
@@ -1183,17 +1375,53 @@
       renderMorse();
     }
 
+    function startMorsePress() {
+      if (pressStarted !== null) return;
+      clearMorseTimers();
+      pressStarted = performance.now();
+      updateTiming();
+    }
+
+    function finishMorsePress() {
+      if (pressStarted === null) return;
+      morseSequence += performance.now() - pressStarted >= DASH_MS ? "-" : ".";
+      pressStarted = null;
+      resetTiming();
+      if (!Object.values(MORSE).some((code) => code.startsWith(morseSequence))) {
+        morseSequence = "";
+        renderMorse();
+        toast("That sequence isn't a letter or digit, silly goose. Try again.");
+        return;
+      }
+      renderMorse();
+      scheduleMorseGaps();
+    }
+
+    function cancelMorsePress() {
+      if (pressStarted === null) return;
+      pressStarted = null;
+      resetTiming();
+      if (morseSequence) scheduleMorseGaps();
+    }
+
+    $("morseTap").addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      $("morseTap").setPointerCapture(event.pointerId);
+      startMorsePress();
+    });
+    $("morseTap").addEventListener("pointerup", finishMorsePress);
+    $("morseTap").addEventListener("pointercancel", cancelMorsePress);
+    $("clearMorse").addEventListener("click", clearMorse);
+
     document.addEventListener("keydown", (event) => {
       if ($("nameScreen").classList.contains("hidden")) return;
       if (calmMode) return;
-      if ((event.target === $("copyRoomCode") || event.target === $("copyRoomLink"))
+      if ((event.target === $("copyRoomCode") || event.target === $("copyRoomLink") || event.target === $("clearMorse"))
           && (event.key === " " || event.key === "Enter")) return;
       if (event.key === " ") {
         event.preventDefault();
-        if (event.repeat || pressStarted !== null) return;
-        clearMorseTimers();
-        pressStarted = performance.now();
-        updateTiming();
+        if (!event.repeat) startMorsePress();
       } else if (event.key === "Escape") {
         event.preventDefault();
         clearMorse();
@@ -1207,25 +1435,10 @@
       if (event.key !== " " || $("nameScreen").classList.contains("hidden")) return;
       if (pressStarted === null) return;
       event.preventDefault();
-      morseSequence += performance.now() - pressStarted >= DASH_MS ? "-" : ".";
-      pressStarted = null;
-      resetTiming();
-      if (!Object.values(MORSE).some((code) => code.startsWith(morseSequence))) {
-        morseSequence = "";
-        renderMorse();
-        toast("That sequence isn't a letter or digit, silly goose. Try again.");
-        return;
-      }
-      renderMorse();
-      scheduleMorseGaps();
+      finishMorsePress();
     });
 
-    window.addEventListener("blur", () => {
-      if (pressStarted === null) return;
-      pressStarted = null;
-      resetTiming();
-      if (morseSequence) scheduleMorseGaps();
-    });
+    window.addEventListener("blur", cancelMorsePress);
 
     renderMorse();
 
@@ -1253,7 +1466,7 @@
 
     function enterRoom(name = morseName.trim()) {
       if (pressStarted !== null) {
-        toast("Release Space first, silly goose.");
+        toast("Release your tap first, silly goose.");
         return;
       }
       if (!calmMode) {

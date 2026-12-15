@@ -118,7 +118,12 @@
       pointer-events: none;
     }
     .slingshot .pull { stroke: #000; stroke-width: 3; stroke-dasharray: 4 5; }
-    .slingshot .chip { fill: #f472b6; stroke: #000; stroke-width: 4; cursor: grab; }
+    .slingshot .chip { cursor: grab; }
+    .slingshot .chip-face { fill: #f472b6; stroke: #000; stroke-width: 4; }
+    .slingshot .chip-ring { fill: none; stroke: #fff; stroke-width: 2; }
+    .slingshot .chip-mark { fill: #fff; }
+    .slingshot .chip-center { fill: #be185d; stroke: #fff; stroke-width: 1.5; }
+    .slingshot .chip-label { font: bold 7px sans-serif; fill: #fff; }
     .slingshot.dragging .chip { cursor: grabbing; }
     .slingshot.locked { opacity: 0.55; }
     .slingshot.locked .chip { cursor: not-allowed; }
@@ -182,13 +187,14 @@
     }
     .chaos button:disabled { border-style: dashed; }
     .chaos .morse-chart .match { background: var(--soft-pink); border-color: var(--ink); }
-    .chaos .morse-timing-fill, .chaos .slingshot .chip { background: var(--accent); fill: var(--accent); }
+    .chaos .morse-timing-fill, .chaos .slingshot .chip-face { background: var(--accent); fill: var(--accent); }
     .chaos .morse-timing-fill.dash { background: var(--soft-pink); }
     .chaos .slingshot .zone { fill: var(--hot-pink); }
     .chaos .slingshot .zone.alternate { fill: var(--soft-pink); }
     .chaos .slingshot text { fill: var(--ink); font-size: 28px; }
+    .chaos .slingshot .chip-label { fill: #fff; font-size: 7px; }
     .chaos .slingshot.locked { opacity: 1; }
-    .chaos .slingshot.locked .chip { fill: var(--soft-pink); }
+    .chaos .slingshot.locked .chip-face { fill: var(--soft-pink); }
     .chaos #results { background: #510039b3; }
     .chaos #results .panel { max-height: 94vh; overflow: auto; }
     .chaos .disagreement-burst > div > span { background: var(--hot-pink); color: var(--ink); }
@@ -376,13 +382,28 @@
 
     <div>
       <div id="chaoticVoting">
-        <p><strong>Your vote</strong> <span class="muted">(drag the chip back and down, then let go)</span></p>
+        <p><strong>Your vote</strong> <span class="muted">(drag the chip back and down; a harder pull travels less)</span></p>
         <svg class="slingshot locked" id="slingshot" viewBox="0 0 880 280" role="img" aria-label="Slingshot voting: drag the chip back and down to launch it into a labelled vote zone">
           <line x1="120" y1="145" x2="120" y2="230" stroke="#000" stroke-width="8"></line>
           <g id="zones"></g>
           <text x="840" y="258">?</text>
           <line class="pull hidden" id="pullLine" x1="120" y1="145" x2="120" y2="145"></line>
-          <circle class="chip" id="chip" cx="120" cy="145" r="20"></circle>
+          <g class="chip" id="chip" transform="translate(120 145)">
+            <circle class="chip-face" r="20"></circle>
+            <g class="chip-mark">
+              <rect x="-2" y="-18" width="4" height="5" rx="1"></rect>
+              <rect x="-2" y="-18" width="4" height="5" rx="1" transform="rotate(45)"></rect>
+              <rect x="-2" y="-18" width="4" height="5" rx="1" transform="rotate(90)"></rect>
+              <rect x="-2" y="-18" width="4" height="5" rx="1" transform="rotate(135)"></rect>
+              <rect x="-2" y="-18" width="4" height="5" rx="1" transform="rotate(180)"></rect>
+              <rect x="-2" y="-18" width="4" height="5" rx="1" transform="rotate(225)"></rect>
+              <rect x="-2" y="-18" width="4" height="5" rx="1" transform="rotate(270)"></rect>
+              <rect x="-2" y="-18" width="4" height="5" rx="1" transform="rotate(315)"></rect>
+            </g>
+            <circle class="chip-ring" r="14"></circle>
+            <circle class="chip-center" r="9"></circle>
+            <text class="chip-label" y="0.5">PP</text>
+          </g>
         </svg>
       </div>
       <div id="calmVoting" class="hidden">
@@ -476,6 +497,7 @@
     const ZONE_START = 160;
     const ZONE_WIDTH = 80;
     const MAX_PULL = 100;
+    const MAX_TRAVEL_DISTANCE = 740;
     const GRAVITY = 500;
     const ROOM_PATTERN = /^[a-z0-9]{4,32}(-[a-z0-9]{4,32})*$/;
     const WAKE_DELAY_MS = 3000;
@@ -1197,8 +1219,7 @@
     });
 
     function moveChip(x, y) {
-      chip.setAttribute("cx", x);
-      chip.setAttribute("cy", y);
+      chip.setAttribute("transform", `translate(${x} ${y})`);
     }
 
     function resetChip() {
@@ -1258,9 +1279,12 @@
       launchLocked = true;
       render();
 
-      const vx = (ANCHOR.x - point.x) * 10;
       const vy = (ANCHOR.y - point.y) * 3;
       const duration = (-vy + Math.sqrt(vy * vy + 2 * GRAVITY * (GROUND_Y - ANCHOR.y))) / GRAVITY;
+      const pullDistance = Math.hypot(ANCHOR.x - point.x, ANCHOR.y - point.y);
+      const distance = MAX_TRAVEL_DISTANCE * (1 - pullDistance / MAX_PULL);
+      const direction = point.x <= ANCHOR.x ? 1 : -1;
+      const vx = direction * distance / duration;
       const started = performance.now();
 
       function animate(now) {

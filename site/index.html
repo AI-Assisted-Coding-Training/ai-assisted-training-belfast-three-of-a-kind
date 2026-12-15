@@ -61,8 +61,19 @@
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.secondary { background: #e5e7eb; }
 
-    .room-code { font-family: monospace; font-size: 1.3rem; background: #e0f2fe; padding: 2px 8px; border-radius: 6px; }
-    .share-link { word-break: break-all; font-size: 0.85rem; }
+    .drifting-share {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 5;
+      max-width: min(360px, 100vw);
+      max-height: 100vh;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 0.85rem;
+      background: #e0f2fe;
+    }
 
     #players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
     #players li { display: flex; justify-content: space-between; border: 2px solid #000; border-radius: 8px; padding: 6px 10px; }
@@ -151,7 +162,7 @@
   </section>
 
   <section class="panel hidden" id="nameScreen">
-    <p>Room <span class="room-code" id="nameRoomCode"></span></p>
+    <p>Enter your name to join the room.</p>
     <div class="row">
       <input id="nameInput" type="text" placeholder="your name" aria-label="Your name">
       <button id="enterRoom" type="button">Enter</button>
@@ -159,11 +170,6 @@
   </section>
 
   <section class="panel hidden" id="roomScreen">
-    <div>
-      <p>Room <span class="room-code" id="roomCode"></span></p>
-      <p class="muted share-link">Share: <span id="shareLink"></span></p>
-    </div>
-
     <ul id="players" aria-live="polite"></ul>
 
     <div>
@@ -183,6 +189,9 @@
       <button id="reset" type="button" class="secondary">Reset</button>
     </div>
   </section>
+
+  <button id="copyRoomCode" class="drifting-share hidden" type="button"></button>
+  <button id="copyRoomLink" class="drifting-share hidden" type="button"></button>
 
   <div id="results" class="hidden" role="dialog" aria-modal="true" aria-labelledby="resultsTitle">
     <div class="panel">
@@ -238,13 +247,14 @@
 
     function showScreen(name) {
       ["homeScreen", "nameScreen", "roomScreen"].forEach((id) => $(id).classList.toggle("hidden", id !== name));
+      setShareVisible(name !== "homeScreen");
     }
 
-    function toast(text) {
+    function toast(text, duration = 6000) {
       $("toast").textContent = text;
       $("toast").classList.remove("hidden");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => $("toast").classList.add("hidden"), 6000);
+      toastTimer = setTimeout(() => $("toast").classList.add("hidden"), duration);
     }
 
     function setStatus(text, { rejoin = false } = {}) {
@@ -263,10 +273,91 @@
     function goToNameEntry(room) {
       session.room = room;
       history.replaceState(null, "", shareUrl(room));
-      $("nameRoomCode").textContent = room;
+      $("copyRoomCode").textContent = `Code: ${room}`;
+      $("copyRoomLink").textContent = `Link: ${shareUrl(room)}`;
+      $("copyRoomCode").title = `Copy room code: ${room}`;
+      $("copyRoomLink").title = `Copy room link: ${shareUrl(room)}`;
       showScreen("nameScreen");
       $("nameInput").focus();
     }
+
+    // ---------- Drifting room details ----------
+
+    const drifters = [
+      { element: $("copyRoomCode"), distance: 0, hovering: false },
+      { element: $("copyRoomLink"), distance: null, hovering: false },
+    ];
+    const DRIFT_SPEED = 30;
+    let driftFrame = null;
+    let lastDriftTime = null;
+
+    function positionDrifters(elapsed = 0) {
+      drifters.forEach((drifter) => {
+        const bounds = drifter.element.getBoundingClientRect();
+        const width = Math.max(0, window.innerWidth - bounds.width);
+        const height = Math.max(0, window.innerHeight - bounds.height);
+        const perimeter = 2 * (width + height);
+        if (drifter.distance === null) drifter.distance = perimeter / 2;
+        drifter.distance = perimeter
+          ? (drifter.distance + elapsed * DRIFT_SPEED * (drifter.hovering ? 2 : 1)) % perimeter
+          : 0;
+
+        let remaining = drifter.distance;
+        let x;
+        let y;
+        if (remaining <= width) {
+          x = remaining; y = 0;
+        } else if ((remaining -= width) <= height) {
+          x = width; y = remaining;
+        } else if ((remaining -= height) <= width) {
+          x = width - remaining; y = height;
+        } else {
+          remaining -= width;
+          x = 0; y = height - remaining;
+        }
+        drifter.element.style.transform = `translate(${x}px, ${y}px)`;
+      });
+    }
+
+    function animateDrifters(time) {
+      const elapsed = lastDriftTime === null ? 0 : Math.min((time - lastDriftTime) / 1000, 0.1);
+      lastDriftTime = time;
+      positionDrifters(elapsed);
+      driftFrame = requestAnimationFrame(animateDrifters);
+    }
+
+    function setShareVisible(visible) {
+      drifters.forEach(({ element }) => element.classList.toggle("hidden", !visible));
+      if (visible && driftFrame === null) {
+        positionDrifters();
+        driftFrame = requestAnimationFrame(animateDrifters);
+      } else if (!visible && driftFrame !== null) {
+        cancelAnimationFrame(driftFrame);
+        driftFrame = null;
+        lastDriftTime = null;
+      }
+    }
+
+    drifters.forEach((drifter) => {
+      drifter.element.addEventListener("pointerenter", () => { drifter.hovering = true; });
+      drifter.element.addEventListener("pointerleave", () => { drifter.hovering = false; });
+    });
+
+    async function copyRoomDetail(value) {
+      try {
+        if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+        await navigator.clipboard.writeText(value);
+        toast("Copied! Well done, you clever clod.", 2500);
+      } catch {
+        toast("Couldn't copy that, you walnut. Allow clipboard access and try again.");
+      }
+    }
+
+    $("copyRoomCode").addEventListener("click", () => copyRoomDetail(session.room));
+    $("copyRoomLink").addEventListener("click", () => copyRoomDetail(shareUrl(session.room)));
+    window.addEventListener("resize", () => {
+      if (driftFrame !== null) positionDrifters();
+    });
 
     // ---------- Connection ----------
 
@@ -372,9 +463,6 @@
       const state = session.state;
       const connected = Boolean(state);
       const isHost = connected && state.hostId === session.myId;
-
-      $("roomCode").textContent = session.room || "";
-      $("shareLink").textContent = session.room ? shareUrl(session.room) : "";
 
       const list = $("players");
       list.replaceChildren();

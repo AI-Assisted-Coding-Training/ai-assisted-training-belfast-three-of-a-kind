@@ -244,6 +244,61 @@
     };
 
     const $ = (id) => document.getElementById(id);
+    const sillyNames = ["Captain Waffle", "Doctor Noodle", "Professor Pickle"];
+    let shuffledNames = null;
+
+    function nameSeed(parts) {
+      let hash = 2166136261;
+      const key = JSON.stringify(parts);
+      for (let i = 0; i < key.length; i++) {
+        hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
+      }
+      return hash >>> 0;
+    }
+
+    function chooseName(names, seed) {
+      return names[seed % names.length];
+    }
+
+    function sillyName(realName, seed) {
+      return chooseName(sillyNames.filter((name) => name !== realName), seed);
+    }
+
+    function updateShuffledNames(users) {
+      const sorted = [...users].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+      if (!shuffledNames) {
+        if (!sorted.some((user) => user.hasVoted)) return;
+        const seed = nameSeed([session.room, sorted.map(({ id, name }) => [id, name])]);
+        const groups = new Map();
+        for (const user of sorted) {
+          if (!groups.has(user.name)) groups.set(user.name, []);
+          groups.get(user.name).push(user);
+        }
+        const grouped = [...groups.values()].flat();
+        const largestGroup = Math.max(...[...groups.values()].map((group) => group.length));
+        // Rotating grouped names by at least the largest group avoids self-matches when possible.
+        const offset = largestGroup + seed % Math.max(1, grouped.length - 2 * largestGroup + 1);
+        shuffledNames = new Map(grouped.map((user, i) => {
+          const other = grouped[(i + offset) % grouped.length];
+          return [user.id, other.name !== user.name ? other.name : sillyName(user.name, seed + i)];
+        }));
+        return;
+      }
+
+      for (const user of sorted) {
+        if (shuffledNames.has(user.id)) continue;
+        const others = sorted.filter((other) => other.id !== user.id);
+        const different = others.filter((other) => other.name !== user.name);
+        const candidates = different.length ? different : others;
+        const seed = nameSeed([session.room, user.id]);
+        shuffledNames.set(user.id, candidates.length
+          ? chooseName(candidates, seed).name : sillyName(user.name, seed));
+      }
+    }
+
+    function displayName(user) {
+      return shuffledNames?.get(user.id) ?? user.name;
+    }
 
     const session = {
       room: null,
@@ -295,6 +350,7 @@
     }
 
     function goToNameEntry(room) {
+      if (session.room !== room) shuffledNames = null;
       session.room = room;
       history.replaceState(null, "", shareUrl(room));
       $("copyRoomCode").textContent = `Code: ${room}`;
@@ -442,6 +498,7 @@
           toast("Votes were revealed before your chip landed. Wait for the Host to reset.");
         }
         if (me && me.hasVoted) launchLocked = true;
+        updateShuffledNames(message.users);
         session.state = message;
         showScreen("roomScreen");
         render();
@@ -494,7 +551,7 @@
         const li = document.createElement("li");
         if (user.id === session.myId) li.classList.add("me");
         const name = document.createElement("span");
-        name.textContent = `${user.id === state.hostId ? "👑 " : ""}${user.name}${user.id === session.myId ? " (you)" : ""}`;
+        name.textContent = `${user.id === state.hostId ? "👑 " : ""}${displayName(user)}${user.id === session.myId ? " (you)" : ""}`;
         const voted = document.createElement("span");
         voted.textContent = user.hasVoted ? "✅ voted" : "🤔 thinking";
         li.append(name, voted);
@@ -523,7 +580,7 @@
       state.users.forEach((user) => {
         const row = document.createElement("tr");
         const name = document.createElement("td");
-        name.textContent = user.name;
+        name.textContent = displayName(user);
         const vote = document.createElement("td");
         vote.textContent = state.votes[user.id] ?? "—";
         row.append(name, vote);

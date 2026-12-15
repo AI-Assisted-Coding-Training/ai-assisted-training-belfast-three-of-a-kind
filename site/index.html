@@ -80,8 +80,8 @@
     .morse-timing-fill { height: 100%; width: 0; background: #facc15; }
     .morse-timing-fill.dash { background: #f472b6; }
     .morse-chart { display: grid; grid-template-columns: repeat(auto-fit, minmax(65px, 1fr)); gap: 4px; }
-    .morse-chart span { padding: 4px; border: 2px solid #999; border-radius: 6px; color: #777; font-family: monospace; }
-    .morse-chart span.match { color: #111; border-color: #000; background: #dcfce7; font-weight: bold; }
+    .morse-chart [data-code] { padding: 4px; border: 2px solid #999; border-radius: 6px; color: #777; font-family: monospace; }
+    .morse-chart .match { color: #111; border-color: #000; background: #dcfce7; font-weight: bold; }
 
     #players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
     #players li { display: flex; justify-content: space-between; border: 2px solid #000; border-radius: 8px; padding: 6px 10px; }
@@ -150,9 +150,56 @@
     #results table { border-collapse: collapse; width: 100%; }
     #results td { border-bottom: 2px solid #000; padding: 6px; }
     #results td:last-child { text-align: right; font-weight: bold; font-size: 1.2rem; }
+
+    .chaos {
+      --ink: #510039;
+      --hot-pink: #ff63ce;
+      --light-pink: #ff9ee5;
+      --soft-pink: #ffd0f0;
+      --accent: #c9ff43;
+      background: repeating-linear-gradient(130deg, var(--hot-pink) 0 48px, var(--light-pink) 48px 96px);
+      color: var(--ink);
+    }
+
+    .chaos :is(.panel, #status, .slingshot) { background: var(--light-pink); }
+    .chaos :is(button, #toast, .morse-timing) { background: var(--hot-pink); }
+    .chaos :is(button.secondary, .drifting-share, input, #players li.me) { background: var(--soft-pink); }
+    .chaos :is(.muted, button, input, input::placeholder, .morse-chart [data-code]) {
+      color: var(--ink);
+      opacity: 1;
+    }
+    .chaos button:disabled { border-style: dashed; }
+    .chaos .morse-chart .match { background: var(--soft-pink); border-color: var(--ink); }
+    .chaos .morse-timing-fill, .chaos .slingshot .chip { background: var(--accent); fill: var(--accent); }
+    .chaos .morse-timing-fill.dash { background: var(--soft-pink); }
+    .chaos .slingshot .zone { fill: var(--hot-pink); }
+    .chaos .slingshot .zone.alternate { fill: var(--soft-pink); }
+    .chaos .slingshot text { fill: var(--ink); font-size: 28px; }
+    .chaos .slingshot.locked { opacity: 1; }
+    .chaos .slingshot.locked .chip { fill: var(--soft-pink); }
+    .chaos #results { background: #510039b3; }
+    .chaos #results .panel { max-height: 94vh; overflow: auto; }
+    .chaos #players li { gap: 8px; }
+    .chaos :is(#players li, #results td) { overflow-wrap: anywhere; }
+    .chaos .morse-chart [data-code] { overflow-wrap: anywhere; }
+    .chaos .neon-word { font-family: var(--word-font); font-size: var(--word-size); }
+    button .neon-word { pointer-events: none; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .chaos h1 { animation: neon-wobble 4s ease-in-out infinite alternate; }
+      .chaos :is(.panel, #toast) { animation: neon-pulse 3s ease-in-out infinite alternate; }
+    }
+    @keyframes neon-wobble {
+      from { transform: translateX(-3px) rotate(-1deg); }
+      to { transform: translateX(3px) rotate(1deg); }
+    }
+    @keyframes neon-pulse {
+      from { box-shadow: 4px 4px 0 var(--ink); }
+      to { box-shadow: 8px 8px 8px var(--ink); }
+    }
   </style>
 </head>
-<body>
+<body class="chaos">
   <h1>Planning Poker</h1>
 
   <div id="status" class="hidden" role="status">
@@ -218,6 +265,44 @@
   <div id="toast" class="hidden" role="alert"></div>
 
   <script>
+    const neonFonts = [
+      '"Comic Sans MS", "Chalkboard SE", sans-serif',
+      'Impact, "Arial Black", sans-serif',
+      '"Courier New", monospace',
+      'Georgia, serif',
+    ];
+    const neonSizes = ["1em", "1.06em", "1.12em", "1.18em"];
+    const neonSeed = Math.floor(Math.random() * 2 ** 32);
+
+    function neonText(text) {
+      return text.split(/(\s+)/u).filter(Boolean).map((part) => {
+        if (/^\s+$/u.test(part)) return part;
+        const word = document.createElement("span");
+        word.textContent = part;
+        // Seeded by the word so rebuilding a roster or result never restyles it.
+        let hash = neonSeed;
+        for (const character of part) hash = Math.imul(hash ^ character.codePointAt(0), 16777619);
+        word.style.setProperty("--word-font", neonFonts[(hash >>> 8) % neonFonts.length]);
+        word.style.setProperty("--word-size", neonSizes[(hash >>> 16) % neonSizes.length]);
+        word.className = "neon-word";
+        return word;
+      });
+    }
+
+    function setNeonText(element, text) {
+      if (element.textContent !== text || (text && !element.firstElementChild)) {
+        element.replaceChildren(...neonText(text));
+      }
+    }
+
+    document.querySelectorAll("body :is(h1, h2, p, button, strong, .muted)").forEach((element) => {
+      for (const node of Array.from(element.childNodes)) {
+        if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) {
+          node.replaceWith(...neonText(node.textContent));
+        }
+      }
+    });
+
     const WS_URL = "wss://planning-poker-backend-ymq7.onrender.com/ws";
     const DECK = "fibonacci";
     const CARDS = ["0", "1", "2", "3", "5", "8", "13", "21"];
@@ -275,7 +360,7 @@
     }
 
     function toast(text, duration = 6000) {
-      $("toast").textContent = text;
+      setNeonText($("toast"), text);
       $("toast").classList.remove("hidden");
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => $("toast").classList.add("hidden"), duration);
@@ -283,7 +368,7 @@
 
     function setStatus(text, { rejoin = false } = {}) {
       $("status").classList.toggle("hidden", !text);
-      $("statusText").textContent = text || "";
+      setNeonText($("statusText"), text || "");
       $("rejoin").classList.toggle("hidden", !rejoin);
     }
 
@@ -297,8 +382,8 @@
     function goToNameEntry(room) {
       session.room = room;
       history.replaceState(null, "", shareUrl(room));
-      $("copyRoomCode").textContent = `Code: ${room}`;
-      $("copyRoomLink").textContent = `Link: ${shareUrl(room)}`;
+      setNeonText($("copyRoomCode"), `Code: ${room}`);
+      setNeonText($("copyRoomLink"), `Link: ${shareUrl(room)}`);
       $("copyRoomCode").title = `Copy room code: ${room}`;
       $("copyRoomLink").title = `Copy room link: ${shareUrl(room)}`;
       showScreen("nameScreen");
@@ -494,9 +579,9 @@
         const li = document.createElement("li");
         if (user.id === session.myId) li.classList.add("me");
         const name = document.createElement("span");
-        name.textContent = `${user.id === state.hostId ? "👑 " : ""}${user.name}${user.id === session.myId ? " (you)" : ""}`;
+        setNeonText(name, `${user.id === state.hostId ? "👑 " : ""}${user.name}${user.id === session.myId ? " (you)" : ""}`);
         const voted = document.createElement("span");
-        voted.textContent = user.hasVoted ? "✅ voted" : "🤔 thinking";
+        setNeonText(voted, user.hasVoted ? "✅ voted" : "🤔 thinking");
         li.append(name, voted);
         list.append(li);
       });
@@ -504,8 +589,8 @@
       const me = connected && state.users.find((user) => user.id === session.myId);
       const locked = !connected || !me || state.revealed || launchLocked;
       $("slingshot").classList.toggle("locked", locked);
-      $("myVote").textContent = session.myLastVote === null ? "" :
-        me && me.hasVoted ? `You voted ${session.myLastVote}` : `Landed on ${session.myLastVote} (vote not confirmed)`;
+      setNeonText($("myVote"), session.myLastVote === null ? "" :
+        me && me.hasVoted ? `You voted ${session.myLastVote}` : `Landed on ${session.myLastVote} (vote not confirmed)`);
 
       $("hostControls").classList.toggle("hidden", !isHost);
       $("reveal").disabled = !connected || state.revealed;
@@ -523,9 +608,9 @@
       state.users.forEach((user) => {
         const row = document.createElement("tr");
         const name = document.createElement("td");
-        name.textContent = user.name;
+        setNeonText(name, user.name);
         const vote = document.createElement("td");
-        vote.textContent = state.votes[user.id] ?? "—";
+        setNeonText(vote, state.votes[user.id] ?? "—");
         row.append(name, vote);
         body.append(row);
       });
@@ -651,15 +736,15 @@
 
     Object.entries(MORSE).forEach(([character, code]) => {
       const entry = document.createElement("span");
-      entry.textContent = `${character} ${code}`;
+      setNeonText(entry, `${character} ${code}`);
       entry.dataset.code = code;
       $("morseChart").append(entry);
     });
 
     function renderMorse() {
-      $("morseName").textContent = morseName;
-      $("morseSequence").textContent = morseSequence || "—";
-      $("morseChart").querySelectorAll("span").forEach((entry) => {
+      setNeonText($("morseName"), morseName);
+      setNeonText($("morseSequence"), morseSequence || "—");
+      $("morseChart").querySelectorAll("[data-code]").forEach((entry) => {
         entry.classList.toggle("match", entry.dataset.code.startsWith(morseSequence));
       });
     }
@@ -674,7 +759,7 @@
       timingFrame = null;
       $("morseTimingFill").style.width = "0%";
       $("morseTimingFill").classList.remove("dash");
-      $("morseTimingLabel").textContent = "Ready to tap";
+      setNeonText($("morseTimingLabel"), "Ready to tap");
     }
 
     function updateTiming() {
@@ -682,7 +767,7 @@
       const isDash = elapsed >= DASH_MS;
       $("morseTimingFill").style.width = `${Math.min(elapsed / DASH_MS * 100, 100)}%`;
       $("morseTimingFill").classList.toggle("dash", isDash);
-      $("morseTimingLabel").textContent = isDash ? "Release for a dash" : "Release for a dot";
+      setNeonText($("morseTimingLabel"), isDash ? "Release for a dash" : "Release for a dot");
       timingFrame = requestAnimationFrame(updateTiming);
     }
 

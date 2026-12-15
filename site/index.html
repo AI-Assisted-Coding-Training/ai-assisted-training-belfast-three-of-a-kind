@@ -119,6 +119,10 @@
     }
     .slingshot .pull { stroke: #000; stroke-width: 3; stroke-dasharray: 4 5; }
     .slingshot .chip { cursor: grab; }
+    .slingshot .chip-hit { fill: transparent; pointer-events: none; }
+    @media (any-pointer: coarse) {
+      .slingshot .chip-hit { pointer-events: all; }
+    }
     .slingshot .chip-face { fill: #f472b6; stroke: #000; stroke-width: 4; }
     .slingshot .chip-ring { fill: none; stroke: #fff; stroke-width: 2; }
     .slingshot .chip-mark { fill: #fff; }
@@ -152,6 +156,20 @@
       font-weight: bold;
       box-shadow: 4px 4px 0 #000;
       z-index: 20;
+    }
+
+    .random-insult {
+      position: fixed;
+      z-index: 11;
+      max-width: 90vw;
+      padding: 8px 12px;
+      background: #ff63ce;
+      color: #510039;
+      border: 3px solid #000;
+      border-radius: 8px;
+      font-weight: bold;
+      overflow-wrap: anywhere;
+      pointer-events: none;
     }
 
     #results {
@@ -382,13 +400,14 @@
 
     <div>
       <div id="chaoticVoting">
-        <p><strong>Your vote</strong> <span class="muted">(drag the chip back and down; a harder pull travels less)</span></p>
-        <svg class="slingshot locked" id="slingshot" viewBox="0 0 880 280" role="img" aria-label="Slingshot voting: drag the chip back and down to launch it into a labelled vote zone">
+        <p><strong>Your vote</strong> <span class="muted">(tap or drag the chip back and down; a harder pull travels less)</span></p>
+        <svg class="slingshot locked" id="slingshot" viewBox="0 0 880 280" role="img" aria-label="Slingshot voting: tap or drag the chip back and down to launch it into a labelled vote zone">
           <line x1="120" y1="145" x2="120" y2="230" stroke="#000" stroke-width="8"></line>
           <g id="zones"></g>
           <text x="840" y="258">?</text>
           <line class="pull hidden" id="pullLine" x1="120" y1="145" x2="120" y2="145"></line>
           <g class="chip" id="chip" transform="translate(120 145)">
+            <circle class="chip-hit" r="75"></circle>
             <circle class="chip-face" r="20"></circle>
             <g class="chip-mark">
               <rect x="-2" y="-18" width="4" height="5" rx="1"></rect>
@@ -517,8 +536,16 @@
 
     const $ = (id) => document.getElementById(id);
     const sillyNames = ["Captain Waffle", "Doctor Noodle", "Professor Pickle"];
+    const randomInsults = [
+      { lang: "en", text: "You silly goose!" },
+      { lang: "en", text: "What a wobbly waffle!" },
+      { lang: "pl", text: "Ale z ciebie gapa!" },
+      { lang: "pl", text: "Ty roztrzepana klusko!" },
+    ];
     let shuffledNames = null;
     let calmMode = false;
+    let randomInsultTimer;
+    let randomInsultRemoval;
     const KONAMI_CODE = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown",
       "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
     let konamiIndex = 0;
@@ -611,6 +638,10 @@
       calmMode = enabled;
       document.body.classList.toggle("calm-mode", calmMode);
       document.body.classList.toggle("chaos", !calmMode);
+      clearTimeout(randomInsultTimer);
+      clearTimeout(randomInsultRemoval);
+      document.querySelector(".random-insult")?.remove();
+      if (!calmMode) scheduleRandomInsult();
       $("calmModeLabel").classList.toggle("hidden", !calmMode);
       $("chaoticNameEntry").classList.toggle("hidden", calmMode);
       $("calmNameEntry").classList.toggle("hidden", !calmMode);
@@ -623,6 +654,26 @@
       setShareVisible($("homeScreen").classList.contains("hidden"));
       render();
     }
+
+    function scheduleRandomInsult() {
+      randomInsultTimer = setTimeout(() => {
+        const insult = randomInsults[Math.floor(Math.random() * randomInsults.length)];
+        const label = document.createElement("div");
+        label.className = "random-insult";
+        label.lang = insult.lang;
+        label.setAttribute("aria-hidden", "true");
+        label.textContent = insult.text;
+        document.body.append(label);
+        label.style.left = `${Math.random() * Math.max(0, window.innerWidth - label.offsetWidth)}px`;
+        label.style.top = `${Math.random() * Math.max(0, window.innerHeight - label.offsetHeight)}px`;
+        randomInsultRemoval = setTimeout(() => {
+          label.remove();
+          scheduleRandomInsult();
+        }, 3000);
+      }, 1000 + Math.random() * 2000);
+    }
+
+    scheduleRandomInsult();
 
     document.addEventListener("keydown", (event) => {
       if (event.repeat) return;
@@ -1250,7 +1301,7 @@
     }
 
     chip.addEventListener("pointerdown", (event) => {
-      if (event.pointerType !== "mouse" || event.button !== 0 ||
+      if (drag || event.button !== 0 ||
           slingshot.classList.contains("locked")) return;
       drag = { pointerId: event.pointerId, point: { ...ANCHOR } };
       chip.setPointerCapture(event.pointerId);

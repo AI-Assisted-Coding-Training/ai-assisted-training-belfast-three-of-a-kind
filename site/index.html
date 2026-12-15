@@ -821,40 +821,39 @@
     // ---------- Drifting room details ----------
 
     const drifters = [
-      { element: $("copyRoomCode"), distance: 0, hovering: false },
-      { element: $("copyRoomLink"), distance: null, hovering: false },
-      { element: $("hostShare"), distance: null, hovering: false, hostOnly: true, startFraction: 0.25 },
+      { element: $("copyRoomCode"), x: null, y: null, vx: 90, vy: 70, angle: 0, rotation: 45, hovering: false },
+      { element: $("copyRoomLink"), x: null, y: null, vx: -90, vy: -70, angle: 0, rotation: -45, hovering: false },
+      { element: $("hostShare"), x: null, y: null, vx: 90, vy: -70, angle: 0, rotation: 0, hovering: false, hostOnly: true },
     ];
-    const DRIFT_SPEED = 30;
     let driftFrame = null;
     let lastDriftTime = null;
 
     function positionDrifters(elapsed = 0) {
-      drifters.forEach((drifter) => {
+      drifters.forEach((drifter, index) => {
         if (drifter.element.classList.contains("hidden")) return;
-        const bounds = drifter.element.getBoundingClientRect();
-        const width = Math.max(0, window.innerWidth - bounds.width);
-        const height = Math.max(0, window.innerHeight - bounds.height);
-        const perimeter = 2 * (width + height);
-        if (drifter.distance === null) drifter.distance = perimeter * (drifter.startFraction ?? 0.5);
-        drifter.distance = perimeter
-          ? (drifter.distance + elapsed * DRIFT_SPEED * (drifter.hovering ? 2 : 1)) % perimeter
-          : 0;
+        const style = getComputedStyle(drifter.element);
+        const width = parseFloat(style.width);
+        const height = parseFloat(style.height);
+        const speed = elapsed * (drifter.hovering ? 2 : 1);
+        drifter.angle = (drifter.angle + drifter.rotation * speed) % 360;
+        const radians = drifter.angle * Math.PI / 180;
+        const rotatedWidth = Math.abs(width * Math.cos(radians)) + Math.abs(height * Math.sin(radians));
+        const rotatedHeight = Math.abs(width * Math.sin(radians)) + Math.abs(height * Math.cos(radians));
+        const scale = Math.min(1, window.innerWidth / rotatedWidth, window.innerHeight / rotatedHeight);
+        const halfWidth = rotatedWidth * scale / 2;
+        const halfHeight = rotatedHeight * scale / 2;
 
-        let remaining = drifter.distance;
-        let x;
-        let y;
-        if (remaining <= width) {
-          x = remaining; y = 0;
-        } else if ((remaining -= width) <= height) {
-          x = width; y = remaining;
-        } else if ((remaining -= height) <= width) {
-          x = width - remaining; y = height;
-        } else {
-          remaining -= width;
-          x = 0; y = height - remaining;
+        if (drifter.x === null) {
+          drifter.x = window.innerWidth * (index ? 0.75 : 0.25);
+          drifter.y = window.innerHeight * (index ? 0.75 : 0.25);
         }
-        drifter.element.style.transform = `translate(${x}px, ${y}px)`;
+        drifter.x += drifter.vx * speed;
+        drifter.y += drifter.vy * speed;
+        if ((drifter.x < halfWidth && drifter.vx < 0) || (drifter.x > window.innerWidth - halfWidth && drifter.vx > 0)) drifter.vx *= -1;
+        if ((drifter.y < halfHeight && drifter.vy < 0) || (drifter.y > window.innerHeight - halfHeight && drifter.vy > 0)) drifter.vy *= -1;
+        drifter.x = Math.max(halfWidth, Math.min(window.innerWidth - halfWidth, drifter.x));
+        drifter.y = Math.max(halfHeight, Math.min(window.innerHeight - halfHeight, drifter.y));
+        drifter.element.style.transform = `translate(${drifter.x - width / 2}px, ${drifter.y - height / 2}px) rotate(${drifter.angle}deg) scale(${scale})`;
       });
     }
 

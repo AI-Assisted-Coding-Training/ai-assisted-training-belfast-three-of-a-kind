@@ -150,6 +150,28 @@
     #results table { border-collapse: collapse; width: 100%; }
     #results td { border-bottom: 2px solid #000; padding: 6px; }
     #results td:last-child { text-align: right; font-weight: bold; font-size: 1.2rem; }
+    .disagreement-burst {
+      position: absolute;
+      inset: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+    .disagreement-burst > div {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+    .disagreement-burst span {
+      background: #ffe66d;
+      color: #000;
+      border: 2px solid #000;
+      padding: 6px 10px;
+      font-weight: bold;
+      overflow-wrap: anywhere;
+    }
   </style>
 </head>
 <body>
@@ -213,6 +235,10 @@
       <p class="muted">Voting is locked until the Host resets.</p>
       <button id="resetFromResults" type="button" class="hidden">Reset for a new round</button>
     </div>
+    <div id="disagreementBurst" class="disagreement-burst" aria-live="polite">
+      <div id="burstTop"></div>
+      <div id="burstBottom"></div>
+    </div>
   </div>
 
   <div id="toast" class="hidden" role="alert"></div>
@@ -221,6 +247,18 @@
     const WS_URL = "wss://planning-poker-backend-ymq7.onrender.com/ws";
     const DECK = "fibonacci";
     const CARDS = ["0", "1", "2", "3", "5", "8", "13", "21"];
+    const BURST_LINES = {
+      en: {
+        room: ["Bold guesses all round", "Did anyone read the story?"],
+        estimate: ["{name}, that's a brave estimate", "Somebody check {name}'s estimate"]
+      },
+      pl: {
+        room: ["Co wy wyprawiacie?", "Ale rozrzut!"],
+        estimate: ["{name}, serio?", "{name}, to by\u0142a odwa\u017cna ocena"]
+      }
+    };
+    let burstTimer;
+    let booAudio;
     const ANCHOR = { x: 120, y: 145 };
     const GROUND_Y = 230;
     const ZONE_START = 160;
@@ -445,6 +483,7 @@
         session.state = message;
         showScreen("roomScreen");
         render();
+        if (previous && !previous.revealed && message.revealed) showDisagreementBurst(message);
       } else if (message.type === "error") {
         toast(insultFor(message.message));
       }
@@ -517,7 +556,10 @@
 
     function renderResults(state) {
       $("results").classList.toggle("hidden", !state);
-      if (!state) return;
+      if (!state) {
+        clearDisagreementBurst();
+        return;
+      }
       const body = $("resultsBody");
       body.replaceChildren();
       state.users.forEach((user) => {
@@ -531,6 +573,71 @@
       });
       $("resultsEmpty").classList.toggle("hidden", Object.keys(state.votes).length > 0);
     }
+
+    function clearDisagreementBurst() {
+      clearTimeout(burstTimer);
+      $("burstTop").replaceChildren();
+      $("burstBottom").replaceChildren();
+    }
+
+    function showDisagreementBurst(state) {
+      const votes = state.users.filter((user) => Object.hasOwn(state.votes, user.id));
+      if (new Set(votes.map((user) => state.votes[user.id])).size < 2) return;
+
+      const ranked = votes
+        .map((user) => ({ user, rank: CARDS.indexOf(state.votes[user.id]) }))
+        .filter(({ rank }) => rank >= 0)
+        .sort((a, b) => a.rank - b.rank);
+      const targets = new Set([ranked[0]?.user, ranked.at(-1)?.user,
+        votes.find((user) => state.votes[user.id] === "?")]);
+
+      function addLine(container, name) {
+        const lang = Math.random() < 0.5 ? "en" : "pl";
+        const lines = BURST_LINES[lang][name === undefined ? "room" : "estimate"];
+        const label = document.createElement("span");
+        label.lang = lang;
+        label.textContent = lines[Math.floor(Math.random() * lines.length)]
+          .replace("{name}", () => name);
+        $(container).append(label);
+      }
+
+      addLine("burstTop");
+      addLine("burstBottom");
+      [...targets].filter(Boolean).forEach((user, index) => {
+        addLine(index % 2 === 0 ? "burstTop" : "burstBottom", user.name);
+      });
+      burstTimer = setTimeout(clearDisagreementBurst, 5000);
+      playBoo();
+    }
+
+    function unlockBooAudio() {
+      if (!window.AudioContext) return;
+      booAudio ??= new AudioContext();
+      if (booAudio.state === "running") return;
+      booAudio.resume().catch((error) => console.warn("Could not enable reveal audio", error));
+    }
+
+    function playBoo() {
+      if (booAudio?.state !== "running") {
+        console.warn("Reveal audio is unavailable until the browser allows playback.");
+        return;
+      }
+      const start = booAudio.currentTime;
+      const voice = booAudio.createOscillator();
+      const gain = booAudio.createGain();
+      voice.type = "triangle";
+      voice.frequency.setValueAtTime(175, start);
+      voice.frequency.exponentialRampToValueAtTime(75, start + 0.55);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.65);
+      voice.connect(gain).connect(booAudio.destination);
+      voice.start(start);
+      voice.stop(start + 0.65);
+    }
+
+    window.addEventListener("pointerup", unlockBooAudio);
+    window.addEventListener("keydown", unlockBooAudio);
 
     // ---------- Slingshot ----------
 

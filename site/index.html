@@ -68,36 +68,29 @@
     #players li { display: flex; justify-content: space-between; border: 2px solid #000; border-radius: 8px; padding: 6px 10px; }
     #players li.me { background: #dcfce7; }
 
-    /* The vote slider runs backwards (? on the left, 0 on the right) and only says its value on the thumb. */
-    .vote-track {
-      position: relative;
-      height: 50px;
-      background: repeating-linear-gradient(90deg, #ddd 0 10px, #bbb 10px 20px);
+    .slingshot {
+      display: block;
+      width: 100%;
+      background: #e0f2fe;
       border: 3px solid #000;
-      border-radius: 25px;
+      border-radius: 8px;
       user-select: none;
       touch-action: none;
     }
 
-    .vote-thumb {
-      position: absolute;
-      top: 1px;
-      left: 0;
-      width: 44px;
-      height: 42px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+    .slingshot .zone { fill: #fde68a; stroke: #000; stroke-width: 2; }
+    .slingshot .zone.alternate { fill: #facc15; }
+    .slingshot text {
+      font: 20px sans-serif;
       font-weight: bold;
-      background: #f472b6;
-      border: 3px solid #000;
-      border-radius: 50%;
-      cursor: grab;
-      transition: left 0.15s;
+      text-anchor: middle;
+      pointer-events: none;
     }
-
-    .vote-track.dragging .vote-thumb { transition: none; cursor: grabbing; }
-    .vote-track.locked { opacity: 0.45; pointer-events: none; }
+    .slingshot .pull { stroke: #000; stroke-width: 3; stroke-dasharray: 4 5; }
+    .slingshot .chip { fill: #f472b6; stroke: #000; stroke-width: 4; cursor: grab; }
+    .slingshot.dragging .chip { cursor: grabbing; }
+    .slingshot.locked { opacity: 0.55; }
+    .slingshot.locked .chip { cursor: not-allowed; }
 
     #status {
       margin-bottom: 16px;
@@ -174,14 +167,15 @@
     <ul id="players" aria-live="polite"></ul>
 
     <div>
-      <p><strong>Your vote</strong> <span class="muted">(drag it, it's backwards, deal with it)</span></p>
-      <div class="vote-track" id="voteTrack">
-        <div class="vote-thumb" id="voteThumb" tabindex="0" role="slider" aria-label="Vote"></div>
-      </div>
-    </div>
-    <div class="row">
-      <button id="submitVote" type="button">Submit vote</button>
-      <p id="myVote" class="muted" style="align-self:center"></p>
+      <p><strong>Your vote</strong> <span class="muted">(drag the chip back and down, then let go)</span></p>
+      <svg class="slingshot locked" id="slingshot" viewBox="0 0 880 280" role="img" aria-label="Slingshot voting: drag the chip back and down to launch it into a labelled vote zone">
+        <line x1="120" y1="145" x2="120" y2="230" stroke="#000" stroke-width="8"></line>
+        <g id="zones"></g>
+        <text x="840" y="258">?</text>
+        <line class="pull hidden" id="pullLine" x1="120" y1="145" x2="120" y2="145"></line>
+        <circle class="chip" id="chip" cx="120" cy="145" r="20"></circle>
+      </svg>
+      <p id="myVote" class="muted" aria-live="polite"></p>
     </div>
 
     <div class="row hidden" id="hostControls">
@@ -205,7 +199,13 @@
   <script>
     const WS_URL = "wss://planning-poker-backend-ymq7.onrender.com/ws";
     const DECK = "fibonacci";
-    const CARDS = ["?", "21", "13", "8", "5", "3", "2", "1", "0"];
+    const CARDS = ["0", "1", "2", "3", "5", "8", "13", "21"];
+    const ANCHOR = { x: 120, y: 145 };
+    const GROUND_Y = 230;
+    const ZONE_START = 160;
+    const ZONE_WIDTH = 80;
+    const MAX_PULL = 100;
+    const GRAVITY = 500;
     const ROOM_PATTERN = /^[a-z0-9]{4,32}(-[a-z0-9]{4,32})*$/;
     const WAKE_DELAY_MS = 3000;
     const RECONNECT_DELAY_MS = 2000;
@@ -223,7 +223,9 @@
       myLastVote: null,
     };
 
-    let selectedIndex = Math.floor(CARDS.length / 2);
+    let launchLocked = false;
+    let drag = null;
+    let flightFrame = null;
     let toastTimer = null;
 
     const isValidRoom = (code) => code.length <= 128 && ROOM_PATTERN.test(code);
@@ -277,6 +279,8 @@
       session.state = null;
       session.opened = false;
       session.myLastVote = null;
+      launchLocked = false;
+      resetChip();
 
       const params = new URLSearchParams({ room: session.room, name: session.name, deck: DECK });
       const ws = new WebSocket(`${WS_URL}?${params}`);
@@ -309,7 +313,20 @@
       } else if (message.type === "state") {
         clearTimeout(session.wakeTimer);
         setStatus("");
-        if (session.state && session.state.revealed && !message.revealed) session.myLastVote = null;
+        const previous = session.state;
+        const previousMe = previous && previous.users.find((user) => user.id === session.myId);
+        const me = message.users.find((user) => user.id === session.myId);
+        if (previous && !message.revealed && me && !me.hasVoted &&
+            (previous.revealed || (previousMe && previousMe.hasVoted))) {
+          launchLocked = false;
+          session.myLastVote = null;
+          resetChip();
+        }
+        if (message.revealed && (drag || flightFrame !== null)) {
+          resetChip();
+          toast("Votes were revealed before your chip landed. Wait for the Host to reset.");
+        }
+        if (me && me.hasVoted) launchLocked = true;
         session.state = message;
         showScreen("roomScreen");
         render();
@@ -322,6 +339,7 @@
       clearTimeout(session.wakeTimer);
       session.ws = null;
       session.state = null;
+      resetChip();
       render();
 
       if (event.code === 1001) {
@@ -355,8 +373,6 @@
       const connected = Boolean(state);
       const isHost = connected && state.hostId === session.myId;
 
-      if (!track.classList.contains("dragging")) setSelected(selectedIndex);
-
       $("roomCode").textContent = session.room || "";
       $("shareLink").textContent = session.room ? shareUrl(session.room) : "";
 
@@ -373,10 +389,11 @@
         list.append(li);
       });
 
-      const locked = !connected || state.revealed;
-      $("voteTrack").classList.toggle("locked", locked);
-      $("submitVote").disabled = locked;
-      $("myVote").textContent = session.myLastVote ? `You voted ${session.myLastVote}` : "";
+      const me = connected && state.users.find((user) => user.id === session.myId);
+      const locked = !connected || !me || state.revealed || launchLocked;
+      $("slingshot").classList.toggle("locked", locked);
+      $("myVote").textContent = session.myLastVote === null ? "" :
+        me && me.hasVoted ? `You voted ${session.myLastVote}` : `Landed on ${session.myLastVote} (vote not confirmed)`;
 
       $("hostControls").classList.toggle("hidden", !isHost);
       $("reveal").disabled = !connected || state.revealed;
@@ -403,56 +420,113 @@
       $("resultsEmpty").classList.toggle("hidden", Object.keys(state.votes).length > 0);
     }
 
-    // ---------- Vote slider ----------
+    // ---------- Slingshot ----------
 
-    const track = $("voteTrack");
-    const thumb = $("voteThumb");
+    const slingshot = $("slingshot");
+    const chip = $("chip");
+    const pullLine = $("pullLine");
 
-    function maxThumbLeft() {
-      return track.clientWidth - thumb.offsetWidth - 2;
-    }
-
-    function setSelected(index) {
-      selectedIndex = Math.min(Math.max(index, 0), CARDS.length - 1);
-      thumb.textContent = CARDS[selectedIndex];
-      thumb.setAttribute("aria-valuetext", CARDS[selectedIndex]);
-      thumb.style.left = `${(selectedIndex / (CARDS.length - 1)) * maxThumbLeft()}px`;
-    }
-
-    function indexFromPointer(clientX) {
-      const x = clientX - track.getBoundingClientRect().left - thumb.offsetWidth / 2;
-      return Math.round((x / maxThumbLeft()) * (CARDS.length - 1));
-    }
-
-    track.addEventListener("pointerdown", (event) => {
-      track.classList.add("dragging");
-      track.setPointerCapture(event.pointerId);
-      setSelected(indexFromPointer(event.clientX));
+    CARDS.forEach((card, index) => {
+      const x = ZONE_START + index * ZONE_WIDTH;
+      const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      rect.setAttribute("class", index % 2 ? "zone alternate" : "zone");
+      rect.setAttribute("x", x);
+      rect.setAttribute("y", GROUND_Y);
+      rect.setAttribute("width", ZONE_WIDTH);
+      rect.setAttribute("height", 40);
+      const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      label.setAttribute("x", x + ZONE_WIDTH / 2);
+      label.setAttribute("y", 258);
+      label.textContent = card;
+      $("zones").append(rect, label);
     });
 
-    track.addEventListener("pointermove", (event) => {
-      if (!track.classList.contains("dragging")) return;
-      const x = event.clientX - track.getBoundingClientRect().left - thumb.offsetWidth / 2;
-      thumb.style.left = `${Math.min(Math.max(x, 0), maxThumbLeft())}px`;
-      thumb.textContent = CARDS[Math.min(Math.max(indexFromPointer(event.clientX), 0), CARDS.length - 1)];
-    });
+    function moveChip(x, y) {
+      chip.setAttribute("cx", x);
+      chip.setAttribute("cy", y);
+    }
 
-    const endDrag = (event) => {
-      if (!track.classList.contains("dragging")) return;
-      track.classList.remove("dragging");
-      setSelected(indexFromPointer(event.clientX));
-    };
-    track.addEventListener("pointerup", endDrag);
-    track.addEventListener("pointercancel", endDrag);
+    function resetChip() {
+      if (flightFrame !== null) cancelAnimationFrame(flightFrame);
+      flightFrame = null;
+      drag = null;
+      slingshot.classList.remove("dragging");
+      pullLine.classList.add("hidden");
+      moveChip(ANCHOR.x, ANCHOR.y);
+    }
 
-    thumb.addEventListener("keydown", (event) => {
-      if (event.key === "ArrowRight") setSelected(selectedIndex + 1);
-      else if (event.key === "ArrowLeft") setSelected(selectedIndex - 1);
-      else return;
+    function dragPoint(event) {
+      const point = slingshot.createSVGPoint();
+      point.x = event.clientX;
+      point.y = event.clientY;
+      const position = point.matrixTransform(slingshot.getScreenCTM().inverse());
+      const dx = position.x - ANCHOR.x;
+      const dy = position.y - ANCHOR.y;
+      const scale = Math.min(1, MAX_PULL / (Math.hypot(dx, dy) || 1));
+      return { x: ANCHOR.x + dx * scale, y: ANCHOR.y + dy * scale };
+    }
+
+    function updateDrag(event) {
+      const point = dragPoint(event);
+      drag.point = point;
+      moveChip(point.x, point.y);
+      pullLine.setAttribute("x2", point.x);
+      pullLine.setAttribute("y2", point.y);
+    }
+
+    chip.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "mouse" || event.button !== 0 ||
+          slingshot.classList.contains("locked")) return;
+      drag = { pointerId: event.pointerId, point: { ...ANCHOR } };
+      chip.setPointerCapture(event.pointerId);
+      slingshot.classList.add("dragging");
+      pullLine.classList.remove("hidden");
+      updateDrag(event);
       event.preventDefault();
     });
 
-    window.addEventListener("resize", () => setSelected(selectedIndex));
+    chip.addEventListener("pointermove", (event) => {
+      if (drag && drag.pointerId === event.pointerId) updateDrag(event);
+    });
+
+    chip.addEventListener("pointercancel", (event) => {
+      if (drag && drag.pointerId === event.pointerId) resetChip();
+    });
+
+    chip.addEventListener("pointerup", (event) => {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      updateDrag(event);
+      const point = drag.point;
+      drag = null;
+      slingshot.classList.remove("dragging");
+      pullLine.classList.add("hidden");
+      launchLocked = true;
+      render();
+
+      const vx = (ANCHOR.x - point.x) * 10;
+      const vy = (ANCHOR.y - point.y) * 3;
+      const duration = (-vy + Math.sqrt(vy * vy + 2 * GRAVITY * (GROUND_Y - ANCHOR.y))) / GRAVITY;
+      const started = performance.now();
+
+      function animate(now) {
+        const time = Math.min((now - started) / 1000, duration);
+        const x = ANCHOR.x + vx * time;
+        const y = ANCHOR.y + vy * time + GRAVITY * time * time / 2;
+        moveChip(Math.max(20, Math.min(860, x)), y);
+        if (time < duration) {
+          flightFrame = requestAnimationFrame(animate);
+          return;
+        }
+        flightFrame = null;
+        const index = Math.floor((x - ZONE_START) / ZONE_WIDTH);
+        const value = index < 0 ? "0" : index >= CARDS.length ? "?" : CARDS[index];
+        session.myLastVote = value;
+        if (index < 0) toast("That chip's barely awake! A short landing counts as 0.");
+        send({ type: "vote", value });
+        render();
+      }
+      flightFrame = requestAnimationFrame(animate);
+    });
 
     // ---------- Actions ----------
 
@@ -483,13 +557,6 @@
     $("enterRoom").addEventListener("click", enterRoom);
     $("nameInput").addEventListener("keydown", (e) => { if (e.key === "Enter") enterRoom(); });
 
-    $("submitVote").addEventListener("click", () => {
-      const value = CARDS[selectedIndex];
-      session.myLastVote = value;
-      send({ type: "vote", value });
-      render();
-    });
-
     $("reveal").addEventListener("click", () => send({ type: "reveal" }));
     $("reset").addEventListener("click", () => send({ type: "reset" }));
     $("resetFromResults").addEventListener("click", () => send({ type: "reset" }));
@@ -504,7 +571,6 @@
       if (roomFromUrl) toast("That link's room code is broken, like your sense of direction. Create a room or type a code.");
       showScreen("homeScreen");
     }
-    setSelected(selectedIndex);
   </script>
 </body>
 </html>

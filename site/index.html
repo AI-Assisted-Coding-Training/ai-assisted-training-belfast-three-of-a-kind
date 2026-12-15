@@ -179,6 +179,7 @@
     .chaos .slingshot.locked .chip { fill: var(--soft-pink); }
     .chaos #results { background: #510039b3; }
     .chaos #results .panel { max-height: 94vh; overflow: auto; }
+    .chaos .disagreement-burst > div > span { background: var(--hot-pink); color: var(--ink); }
     .chaos #players li { gap: 8px; }
     .chaos :is(#players li, #results td) { overflow-wrap: anywhere; }
     .chaos .morse-chart [data-code] { overflow-wrap: anywhere; }
@@ -197,6 +198,42 @@
       from { box-shadow: 4px 4px 0 var(--ink); }
       to { box-shadow: 8px 8px 8px var(--ink); }
     }
+
+    .disagreement-burst {
+      position: absolute;
+      inset: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+    .disagreement-burst > div {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+    .disagreement-burst > div > span {
+      background: #ffe66d;
+      color: #000;
+      border: 2px solid #000;
+      padding: 6px 10px;
+      font-weight: bold;
+      overflow-wrap: anywhere;
+    }
+    #celebration { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    #celebration span { position: absolute; }
+    .party-balloon { width: 30px; height: 38px; border-radius: 50%; }
+    .party-balloon::after {
+      content: "";
+      position: absolute;
+      top: 100%;
+      left: 50%;
+      height: 20px;
+      border-left: 1px solid currentColor;
+    }
+    .party-spark { width: 7px; height: 7px; border-radius: 50%; }
+    .party-confetti { width: 8px; height: 12px; }
   </style>
 </head>
 <body class="chaos">
@@ -260,6 +297,10 @@
       <p class="muted">Voting is locked until the Host resets.</p>
       <button id="resetFromResults" type="button" class="hidden">Reset for a new round</button>
     </div>
+    <div id="disagreementBurst" class="disagreement-burst" aria-live="polite">
+      <div id="burstTop"></div>
+      <div id="burstBottom"></div>
+    </div>
   </div>
 
   <div id="toast" class="hidden" role="alert"></div>
@@ -306,6 +347,17 @@
     const WS_URL = "wss://planning-poker-backend-ymq7.onrender.com/ws";
     const DECK = "fibonacci";
     const CARDS = ["0", "1", "2", "3", "5", "8", "13", "21"];
+    const BURST_LINES = {
+      en: {
+        room: ["Bold guesses all round", "Did anyone read the story?"],
+        estimate: ["{name}, that's a brave estimate", "Somebody check {name}'s estimate"]
+      },
+      pl: {
+        room: ["Co wy wyprawiacie?", "Ale rozrzut!"],
+        estimate: ["{name}, serio?", "{name}, to by\u0142a odwa\u017cna ocena"]
+      }
+    };
+    let burstTimer;
     const ANCHOR = { x: 120, y: 145 };
     const GROUND_Y = 230;
     const ZONE_START = 160;
@@ -587,6 +639,11 @@
         session.state = message;
         showScreen("roomScreen");
         render();
+        if (previous && !previous.revealed && message.revealed) {
+          const votes = Object.values(message.votes);
+          if (votes.length >= 2 && votes.every((vote) => vote === votes[0])) celebrate();
+          else showDisagreementBurst(message);
+        }
       } else if (message.type === "error") {
         toast(insultFor(message.message));
       }
@@ -659,7 +716,11 @@
 
     function renderResults(state) {
       $("results").classList.toggle("hidden", !state);
-      if (!state) return;
+      if (!state) {
+        clearDisagreementBurst();
+        clearCelebration();
+        return;
+      }
       const body = $("resultsBody");
       body.replaceChildren();
       state.users.forEach((user) => {
@@ -672,6 +733,136 @@
         body.append(row);
       });
       $("resultsEmpty").classList.toggle("hidden", Object.keys(state.votes).length > 0);
+    }
+
+    function clearDisagreementBurst() {
+      clearTimeout(burstTimer);
+      $("burstTop").replaceChildren();
+      $("burstBottom").replaceChildren();
+    }
+
+    function showDisagreementBurst(state) {
+      const votes = state.users.filter((user) => Object.hasOwn(state.votes, user.id));
+      if (new Set(votes.map((user) => state.votes[user.id])).size < 2) return;
+
+      const ranked = votes
+        .map((user) => ({ user, rank: CARDS.indexOf(state.votes[user.id]) }))
+        .filter(({ rank }) => rank >= 0)
+        .sort((a, b) => a.rank - b.rank);
+      const targets = new Set([ranked[0]?.user, ranked.at(-1)?.user,
+        votes.find((user) => state.votes[user.id] === "?")]);
+
+      function addLine(container, name) {
+        const lang = Math.random() < 0.5 ? "en" : "pl";
+        const lines = BURST_LINES[lang][name === undefined ? "room" : "estimate"];
+        const label = document.createElement("span");
+        label.lang = lang;
+        setNeonText(label, lines[Math.floor(Math.random() * lines.length)]
+          .replace("{name}", () => name));
+        $(container).append(label);
+      }
+
+      addLine("burstTop");
+      addLine("burstBottom");
+      [...targets].filter(Boolean).forEach((user, index) => {
+        addLine(index % 2 === 0 ? "burstTop" : "burstBottom", displayName(user));
+      });
+      burstTimer = setTimeout(clearDisagreementBurst, 5000);
+      playBoo();
+    }
+
+    function playBoo() {
+      if (partyAudio?.state !== "running") {
+        console.warn("Reveal audio is unavailable until the browser allows playback.");
+        return;
+      }
+      const start = partyAudio.currentTime;
+      const voice = partyAudio.createOscillator();
+      const gain = partyAudio.createGain();
+      voice.type = "triangle";
+      voice.frequency.setValueAtTime(175, start);
+      voice.frequency.exponentialRampToValueAtTime(75, start + 0.55);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.65);
+      voice.connect(gain).connect(partyAudio.destination);
+      voice.start(start);
+      voice.stop(start + 0.65);
+    }
+
+    const partyColors = ["#ff497c", "#ffe34a", "#42e3ff", "#9dff64", "#b698ff"];
+    let partyTimer;
+    let partyAudio;
+
+    function unlockPartyAudio(event) {
+      if (!event.isTrusted || !window.AudioContext) return;
+      partyAudio ??= new AudioContext();
+      if (partyAudio.state !== "running") {
+        partyAudio.resume().catch((error) => console.warn("Could not enable celebration audio", error));
+      }
+    }
+    document.addEventListener("click", unlockPartyAudio, true);
+    document.addEventListener("keydown", unlockPartyAudio, true);
+
+    function clearCelebration() {
+      clearTimeout(partyTimer);
+      $("celebration")?.remove();
+    }
+
+    function celebrate() {
+      clearCelebration();
+      const layer = document.createElement("div");
+      layer.id = "celebration";
+      layer.setAttribute("aria-hidden", "true");
+      $("results").append(layer);
+
+      function particle(kind, x, y, color, frames, duration, delay) {
+        const element = document.createElement("span");
+        element.className = `party-${kind}`;
+        Object.assign(element.style, { left: `${x}%`, top: `${y}%`, background: color });
+        layer.append(element);
+        element.animate(frames, { duration, delay, fill: "both" });
+      }
+
+      for (let i = 0; i < 50; i++) {
+        const color = partyColors[i % partyColors.length];
+        particle("confetti", Math.random() * 100, -4, color,
+          [{ transform: "none" }, { transform: `translate(${Math.random() * 24 - 12}vw, 108vh) rotate(720deg)` }],
+          3000 + Math.random() * 1200, Math.random() * 800);
+        if (i < 10) {
+          particle("balloon", 5 + i * 10, 104, color,
+            [{ transform: "none" }, { transform: `translate(${i % 2 ? 8 : -8}vw, -116vh)` }],
+            3800, i * 110);
+        }
+      }
+
+      for (let burst = 0; burst < 4; burst++) {
+        for (let i = 0; i < 18; i++) {
+          const angle = i * Math.PI / 9;
+          particle("spark", 20 + burst * 20, burst % 2 ? 40 : 24, partyColors[burst],
+            [{ opacity: 0 }, { opacity: 1, offset: 0.1 },
+              { opacity: 0, transform: `translate(${Math.cos(angle) * 90}px, ${Math.sin(angle) * 90}px)` }],
+            900, burst * 1050);
+        }
+      }
+
+      if (partyAudio?.state === "running") {
+        const start = partyAudio.currentTime;
+        [523, 659, 784, 1047, 784, 1047].forEach((frequency, index) => {
+          const time = start + index * 0.11;
+          const note = partyAudio.createOscillator();
+          const volume = partyAudio.createGain();
+          note.type = "triangle";
+          note.frequency.value = frequency;
+          volume.gain.setValueAtTime(0.09, time);
+          volume.gain.exponentialRampToValueAtTime(0.001, time + 0.23);
+          note.connect(volume).connect(partyAudio.destination);
+          note.start(time);
+          note.stop(time + 0.23);
+        });
+      }
+
+      partyTimer = setTimeout(clearCelebration, 5000);
     }
 
     // ---------- Slingshot ----------

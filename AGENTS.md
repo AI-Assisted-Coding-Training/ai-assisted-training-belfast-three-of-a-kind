@@ -44,6 +44,7 @@ Planning Poker is a web app for agile estimation: team members join a shared roo
   - `backlog-assistant` — creates and refines Epics and Stories and syncs with GitHub. Its reference files cover the workflows and `gh` usage.
   - `grilling` — stress-tests a plan or decision.
   - `implement-ticket` — fetches a ticket, plans it, implements it and raises a PR, with user review gates after the plan and after the implementation.
+  - `parallel-tickets` — coordinates ticket workflows in separate worktrees with per-ticket review gates.
   - `process-transcripts` — turns meeting transcripts into summaries.
 - `transcripts/in/` holds transcripts to process, `transcripts/out/` holds summaries, and `transcripts/archive/` holds processed originals. Only `.gitkeep` files are tracked. Never commit transcripts or summaries, and never reproduce a verbatim transcript in `out/`.
 
